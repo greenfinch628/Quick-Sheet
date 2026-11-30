@@ -115,7 +115,7 @@ if (-not $NoDesktopShortcut -or -not $NoStartMenuShortcut) {
 }
 $shellRegistration = Join-Path $installDirectory 'windows_shell.ps1'
 & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $shellRegistration `
-    -Target $windowedPython -PrefixArguments ('"' + (Join-Path $installDirectory 'main.py') + '"') `
+    -Target $windowedPython -SourceScript (Join-Path $installDirectory 'main.py') `
     -Icon $iconPath -RegisterAssociation
 if ($LASTEXITCODE -ne 0) { throw 'Windows shell registration failed.' }
 Write-Host "Setup complete. Start Quick-Sheet with its shortcut or $launcherPath"

@@ -2,7 +2,7 @@
 <# Per-user shell tasks; uses Windows' built-in WPF shell wrapper, no COM package. #>
 param(
     [string]$Target = (Join-Path $PSScriptRoot 'Quick-Sheet.exe'),
-    [string]$PrefixArguments = '',
+    [string]$SourceScript = '',
     [string]$Icon = $Target,
     [switch]$Remove,
     [switch]$RegisterAssociation
@@ -21,6 +21,10 @@ public static class QuickSheetShellIdentity {
 [QuickSheetShellIdentity]::SetCurrentProcessExplicitAppUserModelID('QuickSheet.Desktop')
 if (-not $Remove -and -not (Test-Path -LiteralPath $Target -PathType Leaf)) {
     throw "Quick-Sheet shell target is missing: $Target"
+}
+$PrefixArguments = ''
+if ($SourceScript) {
+    $PrefixArguments = '"' + (Resolve-Path -LiteralPath $SourceScript).Path + '"'
 }
 if ($RegisterAssociation -and -not $Remove) {
     # Advertise a handler. Never change .qsheet's default value or UserChoice.
