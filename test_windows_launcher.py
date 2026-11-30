@@ -16,7 +16,7 @@ class WindowsLauncherTests(unittest.TestCase):
                                 'WScript.Echo command\nWScript.Echo shell.CurrentDirectory')
         with tempfile.TemporaryDirectory(prefix='quick sheet ü ') as folder:
             launcher = Path(folder)/'Launch.vbs'
-            launcher.write_text(source, encoding='utf-8-sig')
+            launcher.write_text(source, encoding='ascii')
             arguments = ['--new-window', 'relative path ü $; [file].qsheet', 'trailing\\', 'quote"literal']
             result = subprocess.run(['cscript.exe', '//nologo', '//U', str(launcher), *arguments],
                                     cwd=folder, capture_output=True, check=True)
