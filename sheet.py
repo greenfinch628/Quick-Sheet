@@ -270,7 +270,7 @@ class Sheet:
                 max((c for r,c in points), default=0)+1)
 
     def dump(self):
-        return {key: getattr(self, key) for key in ('cells', 'styles', 'table', 'filters', 'ui_font', 'ui_size', 'cell_font', 'cell_size', 'row_heights', 'col_widths', 'column_decimals')}
+        return {key: getattr(self, key) for key in ('default_decimal_places', 'cells', 'styles', 'table', 'filters', 'ui_font', 'ui_size', 'cell_font', 'cell_size', 'row_heights', 'col_widths', 'column_decimals')}
 
     def sort_rows(self, col, descending=False, numeric=False):
         """Sort whole data rows, preserving the header and cell formatting.

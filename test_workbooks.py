@@ -26,7 +26,7 @@ class WorkbookTests(unittest.TestCase):
         a.select(5,3)
         a.add_worksheet()
         a.update()
-        self.assertEqual(len(a.worksheets),2)
+        self.assertEqual(len(a.worksheets),3)
         self.assertEqual(a.sheet.raw(0,0),'')
         a.checkpoint(); a.sheet.set(0,0,'second')
         a.select_worksheet(0)
@@ -42,7 +42,7 @@ class WorkbookTests(unittest.TestCase):
         self.assertEqual(a.sheet.raw(0,0),'first')
         with patch.object(a.dialogs,'askyesno',return_value=True): a.delete_worksheet()
         self.assertEqual(a.sheet.raw(0,0),'copy')
-        self.assertEqual(len(a.worksheets),2)
+        self.assertEqual(len(a.worksheets),3)
 
     def test_native_and_session_roundtrip(self):
         a=self.app
@@ -62,11 +62,10 @@ class WorkbookTests(unittest.TestCase):
         a.select(9,4)
         a.add_worksheet()
         a.sheet.set(0,0,'three')
-        a.persist_session()
-        a.destroy()
+        a.close()
         self.app=App(state_path=self.state)
         self.app.update()
-        self.assertEqual(len(self.app.worksheets),3)
+        self.assertEqual(len(self.app.worksheets),4)
         self.assertEqual(self.app.sheet.raw(0,0),'three')
         self.app.select_worksheet(0)
         self.assertEqual(tuple(self.app.active),(9,4))

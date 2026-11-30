@@ -12,7 +12,7 @@ or Git. Open **Quick-Sheet** from Start or select the optional desktop shortcut
 during setup. Follow the same steps on each Windows computer.
 
 Run the newer installer over an existing installation. Preferences and recovery
-data live in `%APPDATA%\Quick-Sheet\session.json`. Setup copies the previous
+data live in `%APPDATA%\Quick-Sheet`. Setup copies the previous
 source session when the Quick-Sheet Start menu shortcut points to the legacy
 launcher and a per-user session does not exist. For a source installation without
 that shortcut, start and close the updated source app once before launching the
@@ -92,9 +92,9 @@ Both source and installed launchers retain the `WAYLAND_DISPLAY` workaround to u
 
 ## Formatting and grid
 
-The compact toolbar offers Cell Format (General, Text, Decimal, Currency in dollars, Percentage, Date, and Date/time) and decimal precision. Precision defaults to 0, displaying integers with no decimal point. Changing Decimals applies to every numeric cell in the selected column(s), including future entries and calculated values, without changing the underlying numbers. Type a precision or use the spinner; General format honors precision too. Text and dates retain their own presentation. Text preserves leading zeros. ISO date input such as `2026-10-23` works with Date formatting.
+The compact toolbar offers Cell Format (General, Text, Decimal, Currency in dollars, Percentage, Date, and Date/time) and decimal precision. New worksheets initially display two decimal places. Changing Decimals applies to every numeric cell in the selected column(s), including future entries and calculated values, without changing the underlying numbers. Type a precision or use the spinner; General format honors precision too. Text and dates retain their own presentation. Text preserves leading zeros. ISO date input such as `2026-10-23` works with Date formatting.
 
-Format > Style opens bold/italic, left/center/right alignment, and text/fill colors for the selection. Format > Size opens a single dialog for column width and row height in pixels: Apply previews both sizes, Undo steps through size changes made since opening, Ok applies and closes, and Cancel (or closing the dialog) restores the starting dimensions. The up/down arrows at the far right move to the preceding/next row in the same column and show its cell address, contents, width, and height. Pending size edits are applied before moving; Undo traverses changes across visited rows, and Cancel restores both the original sizes and selection. Accepted size changes can also be undone with Ctrl+Z. Drag the right edge of a column letter or the bottom edge of a row number to resize it; each drag is one undo step. Right-click row numbers for Insert above/below or Delete, and column letters for Insert left/right or Delete. Shift-click headers to select multiple rows or columns. Styles and sizes are saved in native files. Edit > Settings > Fonts sets sheet-wide menu/cell fonts.
+Format > Style opens bold/italic, left/center/right alignment, and text/fill colors for the selection. Format > Size opens a single dialog for column width and row height in pixels: Apply previews both sizes, Undo steps through size changes made since opening, Ok applies and closes, and Cancel (or closing the dialog) restores the starting dimensions. The up/down arrows at the far right move to the preceding/next row in the same column and show its cell address, contents, width, and height. Pending size edits are applied before moving; Undo traverses changes across visited rows, and Cancel restores both the original sizes and selection. Accepted size changes can also be undone with Ctrl+Z. Drag the right edge of a column letter or the bottom edge of a row number to resize it; each drag is one undo step. Right-click row numbers for Insert above/below or Delete, and column letters for Insert left/right or Delete. Shift-click headers to select multiple rows or columns. Styles and sizes are saved in native files. Edit > Settings… controls the global menu font and defaults for new worksheets.
 
 Clear Sheet removes all contents, cell formatting, column precision, sizes, filters, and sheet font overrides. It keeps the document filename and can be undone. Clear filters remains available in the Data menu.
 
@@ -106,13 +106,14 @@ Ctrl+F opens Find, F3 finds next, and Ctrl+H opens Replace. Search is case-insen
 
 ## Files and recovery
 
-Ctrl+O opens `.qsheet`, `.mini`, CSV, TSV, or XLSX. Ctrl+S saves; Ctrl+Shift+S opens Save As with all five formats. File > Recent files retains up to ten paths in the local session.
+Ctrl+O opens `.qsheet`, `.mini`, CSV, TSV, or XLSX. Ctrl+S saves; Ctrl+Shift+S opens Save As with all five formats. File lists recent filenames directly; Settings controls the displayed count (0–30, initially 10). History retains at most 30 unique existing paths. Clear Recent Files clears history independently of recovery.
 
 - `.qsheet` is the full-workbook Quick-Sheet format, including all worksheets, styles, dimensions, fonts, and filters. Legacy `.mini` retains one worksheet.
 - CSV/TSV import handles quoted fields and UTF-8 BOMs. Export writes displayed values, including filtered rows. Saving with formulas/styles asks before using a values-only format.
 - XLSX imports the active worksheet, formulas, supported formats/styles, sizes, and a frozen first row. It opens as an unsaved import so the original workbook is protected. Save As creates a single-sheet workbook. Other tabs, charts, macros, merges, and unsupported Excel features are not retained. Excel may recalculate formulas when opening a saved workbook. Import is limited to one million cells.
 - New/Open/Import ask before discarding unsaved work. Named saves use a temporary file and replacement so failed writes retain the original.
-- Closing preserves unsaved work, styles, selection, filters, view, fonts, recent paths, and undo history in `$XDG_DATA_HOME/quick-sheet/session.json` (normally `~/.local/share/quick-sheet/session.json`) on Linux, or `%APPDATA%/Quick-Sheet/session.json` on Windows. Legacy Linux sessions are copied automatically when no new session exists; originals are retained. A snapshot failure leaves the window open. Recovery is on normal close, not after a crash.
+- Close and the window X preserve the entire working workbook without a save prompt or writing the original spreadsheet. A recovery write failure leaves the window open. Normal launch restores all retained closed windows; explicit filename launches read from disk. Recovery snapshots are written on normal closure, not continuously during editing.
+- Preferences use `$XDG_DATA_HOME/quick-sheet/preferences.json` (normally `~/.local/share/quick-sheet/preferences.json`) or `%APPDATA%/Quick-Sheet/preferences.json`. Independent window snapshots are in the sibling `recovery/` directory. Original `session.json` data is migrated once and retained. Each restored window reuses its snapshot identity; atomic replacement removes superseded snapshots. Live owners are claimed under a process lock, with process creation identities to distinguish reused PIDs. No snapshot history is retained; every retained window keeps one record, including unsaved work whose original file has disappeared.
 
 ## Shared code and updates
 
@@ -204,15 +205,15 @@ save path and unsaved status intact; save as `.qsheet` to save the whole workboo
 CSV/TSV retain their existing values-only behavior. Excel import continues to
 import only the active Excel worksheet.
 
-Default numeric display uses two decimal places. Change it under **Edit → Settings → Preferences → Default Decimal Places** (0–10). The setting persists between sessions and applies across worksheets; explicit cell or column precision takes precedence. Stored values and calculations retain their precision. CSV/TSV export continues to save displayed values, as indicated by the export warning; use `.qsheet` to preserve original values and formulas.
+**Edit → Settings…** provides independent searchable Menu Font and Cell Font families and sizes, Default Decimal Places (0–10, initially 2), Default Number of Recent Files (0–30, initially 10), and Default Number of Worksheets (1–20, initially 2). Font lists dynamically filter by case-insensitive partial names. OK validates and persists; Cancel or X discards edits. Menu fonts update other open windows within one second. Cell font and decimal defaults affect only newly created worksheets. Existing worksheet defaults and explicit formats remain in `.qsheet` files; older files adopt current defaults for missing fields on opening and are migrated only on explicit saving. Stored numeric values remain unchanged.
 
 
 ### Linux file opening and desktop drops
 
 `./launch.sh "relative path/Book.qsheet"` or `quick-sheet "/absolute path/Book.qsheet"`
 opens that file instead of the previous session. With no filename, Quick-Sheet
-reopens the last workbook (including unsaved recovery when available); a missing
-last file starts blank. Explicit failures show an error and do not restore another
+restores all retained session windows, including unsaved work even when an
+original file is missing. With no retained session it creates a blank workbook. Explicit failures show an error and do not restore another
 workbook.
 
 Drop one or more `.qsheet` files from GNOME Files onto an open window to open each
@@ -224,10 +225,11 @@ additional Python dependency is needed. Linux launchers use X11/XWayland for Tk.
 
 Packages register the document MIME type and icon and refresh the desktop/MIME
 databases without setting a default application. An existing user-selected default
-is retained. Empty windows do not erase the saved last-file reference. Nonempty windows keep
-independent workbook data and Save/Discard/Cancel close prompts. Decimal preferences
-use the last explicit preference change, so closing an older window does not revert
-a newer preference. Linux and Windows session writes are serialized and atomic.
+is retained. New Window opens a separate blank workbook without claiming previous
+recovery. All blank creation paths use the configured worksheet count. Each
+window has independent recovery; closing one leaves others untouched. Preferences
+are stored independently, so closing an older window cannot revert newer settings.
+Linux and Windows writes are serialized and atomic.
 
 
 ### New Window and Windows integration

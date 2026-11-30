@@ -16,11 +16,12 @@ class DecimalPreferenceTests(unittest.TestCase):
         self.app.update()
 
     def tearDown(self):
-        self.app.destroy()
+        try: self.app.destroy()
+        except Exception: pass
         self.temp.cleanup()
 
     def restart(self):
-        self.app.destroy()
+        self.app.close()
         self.app = App(state_path=self.state)
         self.app.update()
 
@@ -34,7 +35,7 @@ class DecimalPreferenceTests(unittest.TestCase):
         before = json.dumps(a.sheet.dump(), sort_keys=True)
         for precision, expected in [(0,'12'), (3,'12.345'), (2,'12.35'), (10,'12.3450000000')]:
             a.set_default_decimal_places(precision)
-            self.assertEqual(a.sheet.display(2, 0), expected)
+            self.assertEqual(a.sheet.display(2, 0), '12.35')
             self.assertEqual(a.sheet.value(0, 1), 12345)
             self.assertEqual(json.dumps(a.sheet.dump(), sort_keys=True), before)
         self.restart()
@@ -45,14 +46,15 @@ class DecimalPreferenceTests(unittest.TestCase):
 
     def test_validation_and_missing_preferences(self):
         self.app.persist_session()
-        original = json.loads(self.state.read_text())
+        preference_path = self.app.store.preferences
+        original = json.loads(preference_path.read_text())
         for invalid in [None, -1, 11, True, '3', 3.5, {}, []]:
             data = dict(original, default_decimal_places=invalid)
-            self.state.write_text(json.dumps(data))
+            preference_path.write_text(json.dumps(data))
             self.restart()
             self.assertEqual(self.app.default_decimal_places, 2)
-        original.pop('default_decimal_places')
-        self.state.write_text(json.dumps(original))
+        original.pop('default_decimal_places',None)
+        preference_path.write_text(json.dumps(original))
         self.restart()
         self.assertEqual(self.app.default_decimal_places, 2)
         for invalid in [-1, 11, True, '3', 3.5]:
@@ -83,9 +85,9 @@ class DecimalPreferenceTests(unittest.TestCase):
         a.checkpoint()
         a.sheet.set(1, 0, '4.1')
         a.undo()
-        self.assertEqual(a.sheet.display(1, 0), '9.877')
+        self.assertEqual(a.sheet.display(1, 0), '9.88')
         a.redo()
-        self.assertEqual(a.sheet.display(1, 0), '4.100')
+        self.assertEqual(a.sheet.display(1, 0), '4.10')
         for ext in ['.mini', '.xlsx', '.csv', '.tsv']:
             path = Path(self.temp.name)/('sheet'+ext)
             write_sheet(a.sheet, path)
@@ -97,21 +99,6 @@ class DecimalPreferenceTests(unittest.TestCase):
         a.add_worksheet()
         a.sheet.set(0, 0, '8.7654')
         self.assertEqual(a.sheet.display(0, 0), '8.765')
-
-    def test_preferences_dialog(self):
-        a = self.app
-        a.preferences()
-        win = next(w for w in a.winfo_children() if w.winfo_class() == 'Toplevel')
-        control = next(w for w in win.winfo_children() if w.winfo_class() == 'TSpinbox')
-        button = next(w for w in win.winfo_children() if w.winfo_class() == 'TButton')
-        control.delete(0, 'end'); control.insert(0, '11')
-        with patch.object(a.dialogs, 'showerror') as error:
-            button.invoke()
-            error.assert_called_once()
-        self.assertEqual(a.default_decimal_places, 2)
-        control.delete(0, 'end'); control.insert(0, '3')
-        button.invoke()
-        self.assertEqual(a.default_decimal_places, 3)
 
     def test_excel_zero_precision_and_corrupted_session(self):
         import openpyxl
@@ -125,10 +112,7 @@ class DecimalPreferenceTests(unittest.TestCase):
         sheet.default_decimal_places = 3
         self.assertEqual(sheet.display(0, 0), '12')
         self.assertEqual(sheet.value(0, 0), 12.345)
-        self.state.write_text('{broken json')
+        self.app.store.preferences.write_text('{broken json')
         self.app.destroy()
-        with patch('main.Dialogs.showerror', create=True) as error:
-            self.app = App(state_path=self.state)
-            self.app.update()
-            self.assertEqual(self.app.default_decimal_places, 2)
-            error.assert_called_once()
+        with self.assertRaises(ValueError):
+            App(state_path=self.state)

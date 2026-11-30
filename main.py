@@ -5,7 +5,7 @@ import io
 import sys
 import subprocess
 import uuid
-from session_storage import update_state
+from session_storage import Store
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, font, simpledialog, colorchooser
@@ -30,13 +30,15 @@ class App(tk.Tk):
 
     @sheet.setter
     def sheet(self, sheet):
-        sheet.default_decimal_places = getattr(self, 'default_decimal_places', 2)
         self._sheet = sheet
 
-    def __init__(self, state_path=None, filename=None, new_window=False):
+    def __init__(self, state_path=None, filename=None, new_window=False, restore_window=None):
         if sys.platform=='win32':
             import ctypes
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('QuickSheet.Desktop')
+        self.state_path = Path(state_path) if state_path else default_state_path()
+        self.store = Store(self.state_path)
+        self.read_preferences()
         super().__init__(baseName='quick-sheet', className=WINDOW_CLASS)
         self.withdraw()
         self._restored_geometry=None
@@ -44,7 +46,7 @@ class App(tk.Tk):
         self.dialogs=Dialogs(self)
         icon_path=Path(__file__).resolve().parent/'assets'/'Quick-Sheet.png'
         if icon_path.exists():
-            self.app_icon=tk.PhotoImage(file=str(icon_path))
+            self.app_icon=tk.PhotoImage(master=self,file=str(icon_path))
             self.iconphoto(True,self.app_icon)
         if sys.platform=='win32':
             ico_path=str(Path(__file__).resolve().parent/'assets'/'Quick-Sheet.ico')
@@ -52,7 +54,6 @@ class App(tk.Tk):
             self.iconbitmap(ico_path)
         self.geometry('1100x720')
         self.minsize(650, 400)
-        self.default_decimal_places = 2
         self.sheet = Sheet()
         self.worksheets = [dict(name="Sheet1", sheet=self.sheet, view={})]
         self.sheet_index = 0
@@ -68,7 +69,9 @@ class App(tk.Tk):
         self.undo_stack = []
         self.redo_stack = []
         self.window_id = uuid.uuid4().hex
-        self.state_path = Path(state_path) if state_path else default_state_path()
+        self.sheet = self.new_sheet()
+        self.worksheets = [dict(name=f'Sheet{i+1}', sheet=self.sheet if i == 0 else self.new_sheet(), view={})
+                           for i in range(self.default_worksheets)]
         self.internal_clipboard = None
         self.search_text = ''
         self.recent_files = []
@@ -184,8 +187,9 @@ class App(tk.Tk):
         # Settle menu geometry before restoring the saved client size on Windows.
         self.update_idletasks()
         self._restoring_session = True
-        self.restore_session(restore_workbook=filename is None and not new_window)
+        self.restore_session(restore_workbook=filename is None and not new_window, identity=restore_window)
         self._restoring_session = False
+        self._preferences_timer = self.after(1000, self.poll_preferences)
         self.enable_file_drops()
         if filename is not None:
             self.after_idle(lambda: self.open_path(str(Path(filename).resolve())))
@@ -258,7 +262,7 @@ class App(tk.Tk):
 
     def add_worksheet(self, duplicate=False):
         self.settle_worksheet()
-        sheet = Sheet.from_data(json.loads(json.dumps(self.sheet.dump()))) if duplicate else Sheet()
+        sheet = Sheet.from_data(json.loads(json.dumps(self.sheet.dump()))) if duplicate else self.new_sheet()
         name = self.unique_sheet_name(self.worksheets[self.sheet_index]['name'] + ' Copy ' if duplicate else 'Sheet')
         index = self.sheet_index + 1
         self.worksheets.insert(index, dict(name=name, sheet=sheet, view={}))
@@ -349,7 +353,7 @@ class App(tk.Tk):
 
     def load_workbook(self, data, path=None):
         data=validate_workbook(data)
-        items=[dict(name=item['name'],sheet=Sheet.from_data(item['sheet']),view={})
+        items=[dict(name=item['name'],sheet=self.sheet_from_data(item['sheet']),view={})
                for item in data['worksheets']]
         index=data['active']
         self.load(items[index]['sheet'],path)
@@ -367,7 +371,7 @@ class App(tk.Tk):
         groups = [
             ('File', [('New', self.new, 'Ctrl+N'), ('Open…', self.open, 'Ctrl+O'),
                       ('Save', self.save, 'Ctrl+S'), ('Save as…', lambda: self.save(True), 'Ctrl+Shift+S'),
-                      None, ('Close', self.close, '')]),
+                      None]),
             ('Edit', [('Undo', self.undo, 'Ctrl+Z'), ('Redo', self.redo, 'Ctrl+Y'), None,
                       ('Cut', lambda: self.clipboard_action('cut'), 'Ctrl+X'),
                       ('Copy', lambda: self.clipboard_action('copy'), 'Ctrl+C'),
@@ -391,14 +395,12 @@ class App(tk.Tk):
                 if item is None: menu.add_separator()
                 else: menu.add_command(label=item[0], command=item[1], accelerator=item[2])
             if title == 'File':
-                self.recent_menu=tk.Menu(menu,tearoff=False)
-                menu.add_cascade(label='Recent files',menu=self.recent_menu)
+                self.file_menu = menu
+                self.recent_start = menu.index('end')
+                menu.configure(postcommand=self.update_recent_menu)
             if title == 'Edit':
                 menu.add_separator()
-                settings = tk.Menu(menu, tearoff=False)
-                settings.add_command(label='Fonts…', command=self.fonts)
-                settings.add_command(label='Preferences…', command=self.preferences)
-                menu.add_cascade(label='Settings', menu=settings)
+                menu.add_command(label='Settings…', command=self.settings)
         tools = tk.Menu(self.menubar, tearoff=False)
         tools.add_checkbutton(label='Freeze First Row', variable=self.table_var,
                               command=self.table_toggle)
@@ -688,7 +690,7 @@ class App(tk.Tk):
         style=self.sheet.style(*self.active)
         self.fmt.set(style.get('format','General'))
         self._updating_decimals=True
-        try: self.dec.set(style.get('decimals',self.default_decimal_places))
+        try: self.dec.set(style.get('decimals',self.sheet.default_decimal_places))
         finally: self._updating_decimals=False
         self._decimal_dirty=False
 
@@ -1218,12 +1220,12 @@ class App(tk.Tk):
         self.select(a,b)
 
     def apply_fonts(self):
-        self.menu_font=font.Font(family=self.sheet.ui_font,size=self.sheet.ui_size,weight='normal',slant='roman')
+        self.menu_font=font.Font(family=self.ui_font,size=self.ui_size,weight='normal',slant='roman')
         for name in ('TkDefaultFont','TkTextFont','TkMenuFont','TkHeadingFont',
                      'TkCaptionFont','TkSmallCaptionFont','TkIconFont','TkTooltipFont'):
             if name in font.names(self):
-                font.nametofont(name,root=self).configure(family=self.sheet.ui_font,
-                    size=self.sheet.ui_size,weight='normal',slant='roman')
+                font.nametofont(name,root=self).configure(family=self.ui_font,
+                    size=self.ui_size,weight='normal',slant='roman')
         self.cell_font=font.Font(family=self.sheet.cell_font,size=self.sheet.cell_size)
         self.H=max(28,self.cell_font.metrics('linespace')+10)
         ttk.Style(self).configure('.',font=self.menu_font)
@@ -1300,150 +1302,155 @@ class App(tk.Tk):
             self.refresh_selection()
         return len(changes)
 
-    def persist_session(self, discard=False):
+    def new_sheet(self):
+        sheet = Sheet()
+        sheet.cell_font, sheet.cell_size = self.default_cell_font, self.default_cell_size
+        sheet.default_decimal_places = self.default_decimal_places
+        return sheet
+
+    def sheet_from_data(self, data):
+        defaults = self.new_sheet().dump()
+        defaults.update(data)
+        return Sheet.from_data(defaults)
+
+    def read_preferences(self):
+        prefs = self.store.prefs()
+        base = Sheet()
+        for key, default in [('ui_font',base.ui_font), ('ui_size',base.ui_size),
+                             ('cell_font',base.cell_font), ('cell_size',base.cell_size)]:
+            setattr(self, key if key.startswith('ui_') else 'default_'+key, prefs.get(key,default))
+        for key, default, minimum, maximum in [('default_decimal_places',2,0,10),
+                                              ('recent_limit',10,0,30), ('default_worksheets',2,1,20)]:
+            value = prefs.get(key,default)
+            setattr(self,key,value if type(value) is int and minimum <= value <= maximum else default)
+        self.recent_files = prefs.get('recent',[])
+        self._preferences_seen = prefs
+
+    def poll_preferences(self):
+        try:
+            if self.store.prefs() != self._preferences_seen:
+                self.read_preferences()
+                self.apply_fonts()
+                self.update_recent_menu()
+        except (OSError, ValueError): pass
+        self._preferences_timer = self.after(1000, self.poll_preferences)
+
+    def persist_session(self, discard=False, closed=False):
         self.update_idletasks()
         self.settle_worksheet()
-        state={'window_id':self.window_id, 'workbook':self.workbook_data(), 'worksheet_views':[item['view'] for item in self.worksheets], 'sheet':self.sheet.dump(),'path':self.path,'dirty':self.dirty,
-               'active':self.active,'anchor':self.anchor,'top':self.top,'left':self.left,
-               'keyboard_end':self._keyboard_end,
-               'default_decimal_places':self.default_decimal_places,
-               'geometry':self.geometry(),'maximized':self.state()=='zoomed',
-               'undo':self.undo_stack,'redo':self.redo_stack,'search':self.search_text,'recent':self.recent_files}
-        update_state(self.state_path, state,
-                     preference_changed=getattr(self, '_preference_changed', False), discard=discard)
-        self._preference_changed = False
+        maximized = self.state() == 'zoomed'
+        if sys.platform != 'win32':
+            try: maximized = bool(self.attributes('-zoomed'))
+            except tk.TclError: pass
+        state = dict(workbook=self.workbook_data(),
+                     worksheet_views=[item['view'] for item in self.worksheets],
+                     path=self.path, dirty=self.dirty, geometry=self.geometry(),
+                     maximized=maximized, search=self.search_text)
+        self.store.snapshot(self.window_id, state, closed=closed)
 
-    def restore_session(self, restore_workbook=True):
-        if not self.state_path.exists(): return
+    def restore_session(self, restore_workbook=True, identity=None):
+        if not restore_workbook: return
+        available = [identity] if identity else self.store.available()
+        if not available: return
+        state = self.store.claim(available[0])
+        if state is None:
+            if identity:
+                self.destroy()
+                raise SystemExit(0)
+            return
+        self.window_id = available[0]
         try:
-            state=json.loads(self.state_path.read_text(encoding='utf-8'))
-            value=state.get('default_decimal_places')
-            self.default_decimal_places=value if type(value) is int and 0<=value<=10 else 2
-            self.sheet.default_decimal_places = self.default_decimal_places
-            self.recent_files=state.get('recent',[])[:10]
-            self._restored_geometry=state.get('geometry')
-            self._restored_maximized=bool(state.get('maximized'))
+            if 'workbook' in state: self.load_workbook(state['workbook'], state.get('path'))
+            else: self.load(self.sheet_from_data(state['sheet']), state.get('path'))
+            for item, view in zip(self.worksheets,state.get('worksheet_views',[])):
+                item['view'] = view
+            item = self.worksheets[self.sheet_index]
+            for key, default in dict(active=(0,0),anchor=(0,0),top=0,left=0,
+                                     _keyboard_end=None,undo_stack=[],redo_stack=[]).items():
+                value = item['view'].get(key, state.get(key,default))
+                setattr(self,key,tuple(value) if key in ('active','anchor') else value)
+            self.dirty = bool(state.get('dirty'))
+            self.search_text = state.get('search','')
+            self._restored_geometry = state.get('geometry')
+            self._restored_maximized = bool(state.get('maximized'))
             if self._restored_geometry: self.geometry(self._restored_geometry)
             if self._restored_maximized:
                 try: self.state('zoomed')
                 except tk.TclError: self.attributes('-zoomed',True)
-            if not restore_workbook:
-                return
-            # Keep dirty recovery snapshots, but reopen clean files from disk.
-            path=state.get('path')
-            if not path and not state.get('dirty'):
-                path=state.get('last_file')
-            if path and not Path(path).is_file(): return
-            if path and not state.get('dirty'):
-                self.open_path(path)
-            elif not state.get('sheet'):
-                return
-            elif 'workbook' in state:
-                self.load_workbook(state['workbook'],state.get('path'))
-            else:
-                self.load(Sheet.from_data(state['sheet']),state.get('path'))
-            for item,view in zip(self.worksheets,state.get('worksheet_views',[])):
-                item['view']=view
-            self.dirty=bool(state.get('dirty'))
-            self.top=max(0,int(state.get('top',0)))
-            self.left=max(0,int(state.get('left',0)))
-            self.select(*state.get('active',[0,0]))
-            self.anchor=tuple(state.get('anchor',self.active))
-            if state.get('keyboard_end') is not None:
-                self._keyboard_end=tuple(state['keyboard_end'])
-            self.undo_stack=state.get('undo',[])[-100:]
-            self.redo_stack=state.get('redo',[])[-100:]
-            self.search_text=state.get('search','')
-            self.recent_files=state.get('recent',[])[:10]
-            self.update_recent_menu()
-            self._restored_geometry=state.get('geometry')
-            self._restored_maximized=bool(state.get('maximized'))
-            if self._restored_geometry: self.geometry(self._restored_geometry)
-            if state.get('maximized'):
-                try: self.state('zoomed')
-                except tk.TclError: self.attributes('-zoomed',True)
+            self.refresh_selection()
             self.title(('• ' if self.dirty else '')+(self.path or 'Untitled')+' — Quick-Sheet')
-            self.draw()
-        except Exception as error:
-            self.after_idle(lambda text=str(error):self.dialogs.showerror('Could not restore previous session',text))
+        except Exception:
+            # Keep the original snapshot available; never replace unreadable work.
+            state['owner'] = None
+            self.store.snapshot(self.window_id, state, closed=True)
+            self.destroy()
+            raise
+        if not identity:
+            for other in available[1:]:
+                subprocess.Popen(self.launch_command() + ['--state-path', str(self.state_path),
+                                  '--restore-window',other], start_new_session=True)
 
     def set_default_decimal_places(self, value):
-        if type(value) is not int or not 0 <= value <= 10:
-            raise ValueError('Default Decimal Places must be an integer from 0 through 10')
-        self.settle_worksheet()
-        self.default_decimal_places = value
-        self._preference_changed = True
-        for item in self.worksheets:
-            item['sheet'].default_decimal_places = value
-        self.sheet.default_decimal_places = value
-        self.update_format_controls()
-        self.draw()
-        self.persist_session()
+        if type(value) is not int or not 0 <= value <= 10: raise ValueError('Enter 0–10')
+        self.store.change_preferences({'default_decimal_places':value})
+        self.read_preferences()
 
-    def preferences(self):
+    def settings(self):
         self.finish_edit()
-        win=self.dialogs.window('Preferences')
-        ttk.Label(win,text='Default Decimal Places').grid(row=0,column=0,padx=12,pady=12)
-        value=tk.StringVar(value=str(self.default_decimal_places))
-        control=ttk.Spinbox(win,from_=0,to=10,textvariable=value,width=4)
-        control.grid(row=0,column=1,padx=12,pady=12)
+        self.read_preferences()
+        win = self.dialogs.window('Settings')
+        families = sorted(set(font.families(self)), key=str.casefold)
+        canonical = {name.casefold():name for name in families}
+        variables = {}
+        for row,(label,key,family,size) in enumerate([
+                ('Menu Font','ui',self.ui_font,self.ui_size),
+                ('Cell Font','cell',self.default_cell_font,self.default_cell_size)]):
+            ttk.Label(win,text=label).grid(row=row,column=0,padx=12,pady=10,sticky='w')
+            name, number = tk.StringVar(value=family), tk.StringVar(value=str(size))
+            selector = ttk.Combobox(win,textvariable=name,values=families,width=32)
+            selector.grid(row=row,column=1,padx=5)
+            def filter_fonts(*args, control=selector, value=name):
+                control.configure(values=[f for f in families if value.get().casefold() in f.casefold()])
+            name.trace_add('write', filter_fonts)
+            ttk.Spinbox(win,from_=8,to=36,textvariable=number,width=5).grid(row=row,column=2,padx=12)
+            variables[key+'_font'], variables[key+'_size'] = name, number
+        for row,(label,key,low,high) in enumerate([
+                ('Default Decimal Places','default_decimal_places',0,10),
+                ('Default Number of Recent Files','recent_limit',0,30),
+                ('Default Number of Worksheets','default_worksheets',1,20)],2):
+            ttk.Label(win,text=label).grid(row=row,column=0,padx=12,pady=10,sticky='w')
+            value = variables[key] = tk.StringVar(value=str(getattr(self,key)))
+            ttk.Spinbox(win,from_=low,to=high,textvariable=value,width=5).grid(row=row,column=1,sticky='w',padx=5)
         def apply():
             try:
-                number=int(value.get())
-                if not 0<=number<=10: raise ValueError()
-            except ValueError:
-                self.dialogs.showerror('Invalid decimal places','Enter a whole number from 0 through 10.')
-                return
-            try: self.set_default_decimal_places(number)
-            except OSError as error:
-                self.dialogs.showerror('Could not save preferences',str(error))
+                changes = {}
+                for key,value in variables.items():
+                    if key.endswith('_font'):
+                        if value.get().casefold() not in canonical: raise ValueError('Select an available font family.')
+                        changes[key] = canonical[value.get().casefold()]
+                    else:
+                        number = int(value.get())
+                        low,high = (8,36) if key.endswith('_size') else {'default_decimal_places':(0,10),'recent_limit':(0,30),'default_worksheets':(1,20)}[key]
+                        if not low <= number <= high: raise ValueError(f'Enter a whole number from {low} through {high}.')
+                        changes[key] = number
+                self.store.change_preferences(changes)
+                self.read_preferences()
+                self.apply_fonts()
+                self.update_recent_menu()
+            except (ValueError, OSError) as error:
+                self.dialogs.showerror('Could not save settings',str(error))
                 return
             win.destroy()
-        ttk.Button(win,text='Apply',command=apply).grid(row=1,column=1,padx=12,pady=12)
+        buttons = ttk.Frame(win)
+        buttons.grid(row=5,column=0,columnspan=3,sticky='e',padx=12,pady=12)
+        ttk.Button(buttons,text='OK',command=apply).pack(side='left',padx=5)
+        ttk.Button(buttons,text='Cancel',command=win.destroy).pack(side='left')
+        win.protocol('WM_DELETE_WINDOW',win.destroy)
+        win.bind('<Escape>',lambda e:win.destroy())
         win.show()
 
-    def fonts(self):
-        self.finish_edit()
-        win=self.dialogs.window('Fonts')
-        families=sorted(font.families())
-        # Combobox widths use average character units; measure actual font names.
-        dropdown_font=font.nametofont('TkTextFont',root=self)
-        unit=max(1,dropdown_font.measure('0'))
-        font_width=max(20,(max((dropdown_font.measure(name) for name in families),default=0)+unit-1)//unit+3)
-        variables=[]
-        controls=[]
-        for i,(label,family,size) in enumerate([('Menus',self.sheet.ui_font,self.sheet.ui_size),('Cells',self.sheet.cell_font,self.sheet.cell_size)]):
-            caption=ttk.Label(win,text=label)
-            caption.grid(row=i,column=0,padx=12,pady=12)
-            name=tk.StringVar(value=family)
-            num=tk.IntVar(value=size)
-            dropdown=ttk.Combobox(win,textvariable=name,values=families,width=font_width)
-            dropdown.grid(row=i,column=1,padx=5)
-            size_control=ttk.Spinbox(win,from_=8,to=36,textvariable=num,width=4)
-            size_control.grid(row=i,column=2,padx=12)
-            controls.append((caption,dropdown,size_control))
-            variables.append((name,num))
-        def apply():
-            try: sizes=[max(8,min(36,v[1].get())) for v in variables]
-            except (ValueError,tk.TclError): return
-            self.checkpoint()
-            self.sheet.ui_font,self.sheet.cell_font=[v[0].get() for v in variables]
-            self.sheet.ui_size,self.sheet.cell_size=sizes
-            self.apply_fonts()
-            self.update_format_controls()
-            self.changed()
-            win.destroy()
-        apply_button=ttk.Button(win,text='Apply',command=apply)
-        apply_button.grid(row=2,column=2,padx=12,pady=12)
-        win.update_idletasks()
-        original_size=(win.winfo_reqwidth(),win.winfo_reqheight())
-        for caption,dropdown,size_control in controls:
-            caption.grid_configure(padx=4)
-            dropdown.grid_configure(padx=3)
-            size_control.grid_configure(padx=6)
-        apply_button.grid_configure(column=0,columnspan=3,sticky='e')
-        win.preferred_size=original_size
-        win.show()
+    preferences = settings
+    fonts = settings
 
     def may_discard(self):
         self.finish_edit()
@@ -1452,7 +1459,12 @@ class App(tk.Tk):
         return False if answer is None else self.save() if answer else True
 
     def new(self):
-        if self.may_discard(): self.load(Sheet(),None)
+        if self.may_discard():
+            self.read_preferences()
+            self.load(self.new_sheet(),None)
+            self.worksheets = [dict(name=f'Sheet{i+1}',sheet=self.sheet if i == 0 else self.new_sheet(),view={})
+                               for i in range(self.default_worksheets)]
+            self.rebuild_tabs()
 
     def load(self,sheet,path):
         self.sheet,self.path,self.dirty=sheet,path,False
@@ -1468,19 +1480,29 @@ class App(tk.Tk):
         self.title((path or 'Untitled')+' — Quick-Sheet')
 
     def update_recent_menu(self):
-        self.recent_menu.delete(0,'end')
-        for path in self.recent_files:
-            self.recent_menu.add_command(label=path,command=lambda p=path:self.open_path(p))
-        if not self.recent_files: self.recent_menu.add_command(label='No recent files',state='disabled')
+        self.recent_files = self.store.recent()
+        self.file_menu.delete(self.recent_start,'end')
+        visible = self.recent_files[:self.recent_limit]
+        if visible:
+            self.file_menu.add_separator()
+            names = [Path(p).name for p in visible]
+            for index,path in enumerate(visible,1):
+                label = Path(path).name
+                if names.count(label)>1: label += ' — '+str(Path(path).parent)
+                self.file_menu.add_command(label=f'{index}. {label}',command=lambda p=path:self.open_path(p))
+        self.file_menu.add_separator()
+        self.file_menu.add_command(label='Clear Recent Files',command=self.clear_recent_files,
+                                   state='normal' if self.recent_files else 'disabled')
+        self.file_menu.add_separator()
+        self.file_menu.add_command(label='Close',command=self.close)
+
+    def clear_recent_files(self):
+        self.store.recent(clear=True)
+        self.update_recent_menu()
 
     def remember_file(self,path):
-        path=str(Path(path).resolve())
-        self.recent_files=[path]+[p for p in self.recent_files if p!=path][:9]
+        self.recent_files = self.store.recent(path)
         self.update_recent_menu()
-        if not getattr(self, '_restoring_session', False):
-            try: self.persist_session()
-            except Exception as error:
-                self.dialogs.showerror('Could not remember session', str(error))
 
     def enable_file_drops(self):
         """Use the small native Tcl extension; no Python DnD wrapper required."""
@@ -1499,13 +1521,16 @@ class App(tk.Tk):
         callback = self.register(self.drop_files)
         self.tk.call('bind', self._w, '<<Drop:DND_Files>>', callback + ' %D')
 
-    def spawn_file(self, path):
+    def launch_command(self):
         command = ([sys.executable] if getattr(sys, 'frozen', False) else
                    [sys.executable, str(Path(__file__).resolve())])
         if sys.platform == 'win32' and not getattr(sys, 'frozen', False):
             windowed = Path(sys.executable).with_name('pythonw.exe')
             if windowed.exists(): command[0] = str(windowed)
-        subprocess.Popen(command + [str(Path(path).resolve())], start_new_session=True)
+        return command
+
+    def spawn_file(self, path):
+        subprocess.Popen(self.launch_command() + [str(Path(path).resolve())], start_new_session=True)
 
     def drop_files(self, data):
         rejected = []
@@ -1589,17 +1614,16 @@ class App(tk.Tk):
                 with open(path,'w',encoding='utf-8-sig',newline='') as stream: stream.write(self.sheet.csv_text())
             except Exception as error: self.dialogs.showerror('Could not export CSV',str(error))
 
+    def destroy(self):
+        if hasattr(self, '_preferences_timer'):
+            self.after_cancel(self._preferences_timer)
+        super().destroy()
+
     def close(self):
         self.selection_drag.cancel()
         if self.focus_get()==self.formula: self.formula_commit()
         self.settle_worksheet()
-        discard = False
-        if self.dirty:
-            answer = self.dialogs.askyesnocancel('Unsaved workbook', 'Save your changes before closing this window?')
-            if answer is None: return
-            if answer and not self.save(): return
-            discard = not answer
-        try: self.persist_session(discard=discard)
+        try: self.persist_session(closed=True)
         except Exception as error:
             self.dialogs.showerror('Could not remember session',f'Your window will stay open so your work is retained.\n\n{error}')
             return
@@ -1614,6 +1638,8 @@ if __name__=='__main__':
         import argparse
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument('--new-window', action='store_true', help='Open an empty independent window')
+        parser.add_argument('--restore-window', help=argparse.SUPPRESS)
+        parser.add_argument('--state-path', help=argparse.SUPPRESS)
         parser.add_argument('filename', nargs='?')
         args = parser.parse_args()
-        App(filename=args.filename, new_window=args.new_window).mainloop()
+        App(state_path=args.state_path, filename=args.filename, new_window=args.new_window, restore_window=args.restore_window).mainloop()

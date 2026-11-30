@@ -1,5 +1,13 @@
 # Release history
 
+## Unreleased — planned 1.5.0 (Fedora acceptance pending)
+
+- Consolidate Settings with independent searchable fonts, decimal defaults, recent-file limits, and initial worksheet counts. Preserve preferences on migration.
+- Store worksheet font and decimal defaults inside native workbooks; application default changes leave existing sheets and explicit formatting intact.
+- List numbered recent files directly in File, retain bounded history, and clear history independently of recovery.
+- Preserve each window on Close/X without saving its original file or prompting. Restore all retained windows on normal launch using independent atomic, locked recovery records. Explicit file launches and New Window retain their distinct behavior.
+- Native Windows testing and installer creation remain deferred to Nauvoo. Keep VERSION at 1.4.0 until Fedora acceptance and release authorization.
+
 ## 1.4.0 — 2026-11-30
 
 - Normal launch restores the last-used spreadsheet. Opening a specific file takes

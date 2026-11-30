@@ -1,0 +1,104 @@
+# Quick-Sheet 1.5 development acceptance and Nauvoo handoff
+
+Status: Fedora acceptance checkpoint; VERSION remains 1.4.0. No release RPM,
+release tag, installer, or package publication is authorized until user approval.
+Base: master 05d87ab. Development branch: codex/settings-session-persistence.
+The original Scopuli checkout was clean and matched GitHub and Gitea master.
+
+## Implementation
+
+- One Settings dialog, with independent editable font selectors that dynamically
+  filter by case-insensitive substring. Font sizes sit beside their families.
+  OK validates and writes preferences; Cancel/X leave preferences untouched.
+- Global menu fonts propagate to running windows through a one-second preference
+  poll. Cell font/precision defaults apply only to newly created worksheets.
+- Native workbook version 1 remains readable. Worksheet default precision is now
+  serialized with fonts and explicit formats. Missing defaults use current
+  preferences without rewriting the source until explicit Save.
+- Recent rows appear directly in File, newest first, with parent paths for duplicate
+  basenames. Display count is 0–30 (initially 10); retained history is bounded at 30.
+  Missing paths are pruned; clearing persists independently of recovery.
+- Blank launches, New Window and File/New create 1–20 worksheets (initially two).
+- Close/X snapshots the current window and does not prompt or write its document.
+  Write failure leaves the window open. Normal launch claims and restores every
+  available retained window; explicit files always load disk contents. Existing
+  drop callbacks still launch each file in its own process.
+- Recovery uses atomic replacement, native process locks, independent window IDs,
+  and PID plus creation identity. Active owners cannot be claimed twice. Reopening
+  a retained window reuses its record; superseded snapshots/temporary writes are
+  removed rather than archived. There is one retained record per retained window,
+  not an edit history. Missing original files never cause recovery deletion.
+- Nex-Editg's local editor.py explicitly says recovery is not implemented; its
+  prototype offered no recovery mechanism to reuse. No new dependencies added.
+
+## Storage and precautions
+
+Linux: `$XDG_DATA_HOME/quick-sheet` (normally `~/.local/share/quick-sheet`).
+Windows: `%APPDATA%/Quick-Sheet`.
+`preferences.json` stores global preferences and recent history; `recovery/*.json`
+stores retained windows. `preferences.lock` and `recovery/index.lock` serialize
+updates. Old `session.json` is imported once and retained unchanged as a backup;
+original source `.mini-session.json` migration remains supported.
+
+Recovery snapshots are taken on normal close (or explicit internal snapshot), not
+continuously during editing. A crash can recover an existing snapshot but not edits
+made since it. Corrupt storage is not silently replaced with empty state: repair or
+restore a backup before retrying. Do not run 1.4 and this development version
+concurrently: close old windows normally before first acceptance launch so their
+latest legacy snapshot can be migrated.
+
+## Validation on Scopuli
+
+34 directly affected tests passed across targeted runs: consolidated settings,
+filtering/validation/Cancel, global font propagation, worksheet default isolation,
+precision and explicit formats, native/legacy file migration without auto-rewrite,
+CSV/XLSX adapters, recent limits/clear/stale paths, independent multi-window close
+and restore, missing originals, failed recovery writes, native geometry, file-open
+precedence, drop callbacks, literal spawn arguments, and concurrent writer/claim
+processes. Two existing launcher/preference migration tests also passed.
+Python compilation and `git diff --check` passed. Native Windows Script Host test
+was skipped on Fedora. No full unrelated regression suite was run.
+
+## Fedora acceptance
+
+The Scopuli source checkout is updated on the development branch. A per-user
+`com.greenfinch628.QuickSheet.desktop` overrides the packaged launcher to call
+`~/Applications/quick-sheet/launch.sh`, including its existing New Window action.
+The packaged RPM and file association registration remain installed unchanged.
+Launch Quick-Sheet normally from the application launcher, or run
+`~/Applications/quick-sheet/launch.sh`. About intentionally still reads 1.4.0.
+
+1. Close any old 1.4 windows normally, then launch the development app.
+2. Open Edit/Settings. Search each font (try mono/MONO); change family and size
+   independently. Test Cancel/X and OK, then relaunch to verify preferences.
+3. Change cell defaults and worksheet count. Existing sheets should retain their
+   formatting; File/New and New Window should use the selected defaults/count.
+4. Open several temporary `.qsheet` files. Check direct numbered File entries,
+   limits 0 and 10, and Clear Recent Files. Clearing must not affect work/recovery.
+5. In two windows, enter unsaved text/formulas, rename/reorder sheets, select a
+   sheet and move/resize windows. Close via File/Close and X. Relaunch normally;
+   both windows and unsaved contents should return without save prompts.
+6. Modify a saved temporary workbook, close it, and explicitly launch its filename:
+   disk contents should be unchanged. Normal launch must still recover unsaved work.
+7. Check file-manager double-click and actual GNOME file drop, and New Window from
+   the launcher. Native desktop interactions remain part of user acceptance.
+
+Stop here for acceptance. After approval only: update VERSION to 1.5.0, finalize
+changelog, build/install/publish Fedora RPM using the established mechanism, retain
+older packages, verify package/repository versions, and synchronize release commits.
+
+## Nauvoo
+
+Fetch and check out `codex/settings-session-persistence` from GitHub (also mirrored
+to Gitea). Shared implementation includes Windows locking, process creation tokens,
+AppData storage, pythonw/source launch and frozen-executable launch handling.
+Existing launcher/association/Jump List and PyInstaller mechanisms are retained.
+Frozen launch command composition was checked from Fedora; Windows native APIs were
+reviewed but not executed. Do not claim native Windows verification.
+
+Run focused tests on Windows and verify Settings keyboard/mouse behavior, Windows
+session ownership and recovery after restart, window placement/maximization,
+normal/explicit/New Window launches, file associations, and native drag/drop.
+Resolve platform defects, then build/install/verify the native installer on Nauvoo
+only after the appropriate acceptance/release authorization. Keep source versions
+aligned with the approved Fedora release; no Wine, VM, or cross-build was used.

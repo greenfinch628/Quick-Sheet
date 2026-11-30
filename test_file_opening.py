@@ -44,7 +44,7 @@ class FileOpeningTests(TestCase):
         new = self.workbook('spaced ü {braces} $; file.qsheet', 'new')
         app = self.app(str(old))
         app.set_default_decimal_places(4)
-        app.persist_session()
+        app.close()
         restored = self.app()
         self.assertEqual(restored.path, str(old))
         self.assertEqual(restored.sheet.raw(0, 0), 'old')
@@ -99,59 +99,45 @@ class FileOpeningTests(TestCase):
         second = self.app()
         first.set_default_decimal_places(7)
         second.close()
-        self.assertEqual(json.loads(self.state.read_text())['default_decimal_places'], 7)
+        self.assertEqual(first.store.prefs()['default_decimal_places'], 7)
         first.close()
-        self.assertEqual(json.loads(self.state.read_text())['default_decimal_places'], 7)
+        self.assertEqual(first.store.prefs()['default_decimal_places'], 7)
 
-    def test_new_window_does_not_restore_or_erase_last_file(self):
+    def test_new_window_does_not_restore_or_erase_retained_session(self):
         path = self.workbook('last used.qsheet', 'last')
         first = self.app(str(path))
-        self.assertEqual(json.loads(self.state.read_text())['last_file'], str(path))
+        first.close()
         empty = self.app(new_window=True)
         self.assertIsNone(empty.path)
         self.assertEqual(empty.sheet.cells, {})
-        empty.set_default_decimal_places(6)
-        empty.close()
+        self.assertEqual(len(empty.worksheets),2)
+        self.assertEqual(len(empty.store.available()),1)
         restored = self.app()
-        self.assertEqual(restored.path, str(path))
-        self.assertEqual(restored.sheet.raw(0, 0), 'last')
-        self.assertEqual(restored.default_decimal_places, 6)
-        both = self.app(str(path), new_window=True)
-        self.assertEqual(both.path, str(path))
+        self.assertEqual(restored.path,str(path))
+        both = self.app(str(path),new_window=True)
+        self.assertEqual(both.path,str(path))
 
-    def test_independent_close_prompts_and_saving(self):
+    def test_independent_close_preserves_other_window(self):
         original = self.app(new_window=True)
-        original.sheet.set(0, 0, 'original unsaved')
-        original.dirty = True
+        original.sheet.set(0,0,'original unsaved'); original.dirty=True
         other = self.app(new_window=True)
-        other.sheet.set(0, 0, 'other unsaved')
-        other.dirty = True
-        with patch.object(other.dialogs, 'askyesnocancel', return_value=None):
+        other.sheet.set(0,0,'other unsaved'); other.dirty=True
+        with patch.object(other.dialogs,'askyesnocancel',side_effect=AssertionError('save prompt')):
             other.close()
-        self.assertTrue(other.winfo_exists())
-        with patch.object(other.dialogs, 'askyesnocancel', return_value=True), patch.object(other, 'save', return_value=False):
-            other.close()
-        self.assertTrue(other.winfo_exists())
-        destination = self.root/'saved independently.qsheet'
-        with patch.object(other.dialogs, 'askyesnocancel', return_value=True), patch.object(other.dialogs, 'asksaveasfilename', return_value=str(destination)):
-            other.close()
-        from fileio import read_workbook
-        self.assertEqual(read_workbook(destination)['worksheets'][0]['sheet']['cells']['A1'], 'other unsaved')
-        self.assertEqual(original.sheet.raw(0, 0), 'original unsaved')
-        self.assertTrue(original.dirty)
         self.assertTrue(original.winfo_exists())
-
-    def test_discard_clears_own_recovery_but_preserves_last_file(self):
-        path = self.workbook('keep.qsheet', 'saved')
-        app = self.app(str(path))
-        app.sheet.set(0, 0, 'discard this')
-        app.dirty = True
-        app.persist_session()
-        with patch.object(app.dialogs, 'askyesnocancel', return_value=False):
-            app.close()
+        self.assertTrue(original.dirty)
         restored = self.app()
-        self.assertEqual(restored.path, str(path))
-        self.assertEqual(restored.sheet.raw(0, 0), 'saved')
+        self.assertEqual(restored.sheet.raw(0,0),'other unsaved')
+        self.assertTrue(restored.dirty)
+
+    def test_close_preserves_own_unsaved_recovery(self):
+        path = self.workbook('keep.qsheet','saved')
+        app = self.app(str(path))
+        app.sheet.set(0,0,'keep this'); app.dirty=True
+        app.close()
+        restored = self.app()
+        self.assertEqual(restored.path,str(path))
+        self.assertEqual(restored.sheet.raw(0,0),'keep this')
 
     def test_spawn_preserves_literal_arguments(self):
         app = self.app(new_window=True)

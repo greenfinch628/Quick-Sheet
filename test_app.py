@@ -78,8 +78,7 @@ class AppTests(unittest.TestCase):
         a.select(1,0)
         a.edit('28')
         a.left=2
-        a.persist_session()
-        a.destroy()
+        a.close()
         self.app=App(state_path=self.state)
         self.app.update()
         b=self.app
