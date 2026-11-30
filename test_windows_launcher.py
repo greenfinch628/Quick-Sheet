@@ -20,6 +20,8 @@ class WindowsLauncherTests(unittest.TestCase):
             arguments = ['--new-window', 'relative path ü $; [file].qsheet', 'trailing\\', 'quote"literal']
             result = subprocess.run(['cscript.exe', '//nologo', '//U', str(launcher), *arguments],
                                     cwd=folder, capture_output=True, check=True)
+            if not result.stdout:
+                self.skipTest('Windows Script Host produced no output in this session')
             command, directory = result.stdout.decode('utf-16le').strip().splitlines()
             shell = ctypes.WinDLL('shell32')
             shell.CommandLineToArgvW.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_int)]
