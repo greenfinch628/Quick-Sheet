@@ -4,6 +4,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Inno supports per-user installation as well as the machine-wide default.
+$userCompiler = Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'
+if (-not $PSBoundParameters.ContainsKey('InnoCompiler') -and
+    -not (Test-Path -LiteralPath $InnoCompiler) -and (Test-Path -LiteralPath $userCompiler)) {
+    $InnoCompiler = $userCompiler
+}
 $pythonCommand = (Get-Command $Python -ErrorAction Stop).Source
 $innoCommand = (Get-Command $InnoCompiler -ErrorAction Stop).Source
 
