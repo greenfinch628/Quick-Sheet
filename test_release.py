@@ -32,6 +32,13 @@ class ReleaseUITests(unittest.TestCase):
 
 
 class ReleaseStorageTests(unittest.TestCase):
+    def test_gnome_builtin_new_window_action(self):
+        import configparser
+        desktop = configparser.ConfigParser(interpolation=None)
+        desktop.read(Path(__file__).parent / 'Quick-Sheet.desktop')
+        self.assertIn('new-window', desktop['Desktop Entry']['Actions'].split(';'))
+        self.assertEqual(desktop['Desktop Action new-window']['Exec'], 'quick-sheet --new-window')
+
     def test_legacy_session_copy_preserves_source_and_existing_target(self):
         with tempfile.TemporaryDirectory() as folder:
             home = Path(folder)

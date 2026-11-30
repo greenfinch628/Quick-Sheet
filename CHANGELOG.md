@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Use GNOME's recognized `new-window` desktop action ID so the dock's built-in
+  New Window command passes `--new-window` instead of performing normal startup.
+
 - Extend shared startup with `--new-window`; blank windows no longer erase last-file
   tracking, and explicit filenames retain precedence. Keep caller-relative paths
   and quoted arguments through Linux and Windows source launchers.
