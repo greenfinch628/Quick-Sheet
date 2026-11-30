@@ -3,6 +3,8 @@ import csv
 import json
 import io
 import sys
+import subprocess
+from session_storage import update_state
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, font, simpledialog, colorchooser
@@ -30,7 +32,7 @@ class App(tk.Tk):
         sheet.default_decimal_places = getattr(self, 'default_decimal_places', 2)
         self._sheet = sheet
 
-    def __init__(self, state_path=None):
+    def __init__(self, state_path=None, filename=None):
         if sys.platform=='win32':
             import ctypes
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('QuickSheet.Desktop')
@@ -179,7 +181,10 @@ class App(tk.Tk):
         self.select(0,0)
         # Settle menu geometry before restoring the saved client size on Windows.
         self.update_idletasks()
-        self.restore_session()
+        self.restore_session(restore_workbook=filename is None)
+        self.enable_file_drops()
+        if filename is not None:
+            self.after_idle(lambda: self.open_path(str(Path(filename).resolve())))
         self.update_recent_menu()
         self.after(30000,self.recalculate_clock)
         self.deiconify()
@@ -1300,24 +1305,37 @@ class App(tk.Tk):
                'default_decimal_places':self.default_decimal_places,
                'geometry':self.geometry(),'maximized':self.state()=='zoomed',
                'undo':self.undo_stack,'redo':self.redo_stack,'search':self.search_text,'recent':self.recent_files}
-        self.state_path.parent.mkdir(parents=True,exist_ok=True)
-        temp=self.state_path.with_suffix('.tmp')
-        temp.write_text(json.dumps(state),encoding='utf-8')
-        temp.replace(self.state_path)
+        update_state(self.state_path, state,
+                     preference_changed=getattr(self, '_preference_changed', False))
+        self._preference_changed = False
 
-    def restore_session(self):
+    def restore_session(self, restore_workbook=True):
         if not self.state_path.exists(): return
         try:
             state=json.loads(self.state_path.read_text(encoding='utf-8'))
             value=state.get('default_decimal_places')
             self.default_decimal_places=value if type(value) is int and 0<=value<=10 else 2
-            sheet=Sheet.from_data(state['sheet'])
-            if 'workbook' in state:
+            self.sheet.default_decimal_places = self.default_decimal_places
+            self.recent_files=state.get('recent',[])[:10]
+            self._restored_geometry=state.get('geometry')
+            self._restored_maximized=bool(state.get('maximized'))
+            if self._restored_geometry: self.geometry(self._restored_geometry)
+            if self._restored_maximized:
+                try: self.state('zoomed')
+                except tk.TclError: self.attributes('-zoomed',True)
+            if not restore_workbook:
+                return
+            # Keep dirty recovery snapshots, but reopen clean files from disk.
+            path=state.get('path')
+            if path and not Path(path).is_file(): return
+            if path and not state.get('dirty'):
+                self.open_path(path)
+            elif 'workbook' in state:
                 self.load_workbook(state['workbook'],state.get('path'))
-                for item,view in zip(self.worksheets,state.get('worksheet_views',[])):
-                    item['view']=view
             else:
-                self.load(sheet,state.get('path'))
+                self.load(Sheet.from_data(state['sheet']),state.get('path'))
+            for item,view in zip(self.worksheets,state.get('worksheet_views',[])):
+                item['view']=view
             self.dirty=bool(state.get('dirty'))
             self.top=max(0,int(state.get('top',0)))
             self.left=max(0,int(state.get('left',0)))
@@ -1346,6 +1364,7 @@ class App(tk.Tk):
             raise ValueError('Default Decimal Places must be an integer from 0 through 10')
         self.settle_worksheet()
         self.default_decimal_places = value
+        self._preference_changed = True
         for item in self.worksheets:
             item['sheet'].default_decimal_places = value
         self.sheet.default_decimal_places = value
@@ -1451,6 +1470,43 @@ class App(tk.Tk):
         self.recent_files=[path]+[p for p in self.recent_files if p!=path][:9]
         self.update_recent_menu()
 
+    def enable_file_drops(self):
+        """Use the small native Tcl extension; no Python DnD wrapper required."""
+        if sys.platform != 'linux': return
+        try:
+            self.tk.call('package', 'require', 'tkdnd')
+        except tk.TclError:
+            # Source checkouts can still run without the packaged dependency.
+            print('Quick-Sheet: file drops require the tkdnd package.', file=sys.stderr)
+            return
+        self.tk.call('tkdnd::drop_target', 'register', self._w, 'DND_Files')
+        callback = self.register(self.drop_files)
+        self.tk.call('bind', self._w, '<<Drop:DND_Files>>', callback + ' %D')
+
+    def spawn_file(self, path):
+        command = ([sys.executable] if getattr(sys, 'frozen', False) else
+                   [sys.executable, str(Path(__file__).resolve())])
+        subprocess.Popen(command + [str(Path(path).resolve())], start_new_session=True)
+
+    def drop_files(self, data):
+        rejected = []
+        try:
+            paths = self.tk.splitlist(data)
+        except tk.TclError:
+            return 'refuse_drop'
+        for path in paths:
+            if Path(path).suffix.lower() != '.qsheet' or not Path(path).is_file():
+                rejected.append(path)
+                continue
+            try:
+                self.spawn_file(path)
+            except OSError as error:
+                rejected.append(f'{path}: {error}')
+        if rejected:
+            self.dialogs.showerror('Could not open dropped files',
+                                   'Drop existing .qsheet files only.\n\n' + '\n'.join(rejected))
+        return 'copy' if len(rejected) < len(paths) else 'refuse_drop'
+
     def open(self):
         path=self.dialogs.askopenfilename(filetypes=[('Sheets','*.qsheet *.mini *.csv *.tsv *.xlsx'),('All files','*.*')])
         if path: self.open_path(path)
@@ -1530,4 +1586,8 @@ if __name__=='__main__':
         from dialogs import _center_windows_dialogs
         _center_windows_dialogs(int(sys.argv[2]), sys.argv[3], list(map(int, sys.argv[4:])))
     else:
-        App().mainloop()
+        import argparse
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument('filename', nargs='?')
+        args = parser.parse_args()
+        App(filename=args.filename).mainloop()

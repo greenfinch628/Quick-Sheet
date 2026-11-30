@@ -1,5 +1,18 @@
 # Release history
 
+## Unreleased
+
+- Explicit startup filenames now take precedence over recovery; quoted relative and
+  absolute paths work through both Linux launchers. Missing last files start blank.
+- Fedora/Linux native .qsheet drops open independent processes, one per file, without
+  changing the original workbook. Uses the distribution's lightweight tkdnd package.
+- Package the shared MIME definition and document icon, advertise .qsheet handling,
+  and refresh MIME/desktop databases in RPM and DEB installation/removal scripts.
+  No default application is forced.
+- Serialize Linux session writes, use unique atomic temporary files, merge recent
+  files, and retain newer decimal preferences when an older window closes.
+- Add startup, file-drop, worksheet, and multi-window preference regressions.
+
 ## 1.3.0 — 2026-11-23
 
 - Make Default Decimal Places (0–10, initially 2) available in the standalone Windows app. Display precision leaves stored numbers and formula results intact.

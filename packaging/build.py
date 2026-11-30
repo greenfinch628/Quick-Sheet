@@ -20,7 +20,7 @@ RPM_RELEASE = f'{PACKAGE_REVISION}.fc{FEDORA}'
 DEB_RELEASE = f'{PACKAGE_REVISION}ubuntu26.04.1'
 ID = 'com.greenfinch628.QuickSheet'
 SOURCES = ['main.py', 'app_info.py', 'context_menu.py', 'dialogs.py', 'fileio.py',
-           'formulas.py', 'move_refs.py', 'selection_drag.py', 'sheet.py', 'VERSION']
+           'session_storage.py', 'formulas.py', 'move_refs.py', 'selection_drag.py', 'sheet.py', 'VERSION']
 
 
 def run(*args, **kwargs):
@@ -69,6 +69,8 @@ def build(kind):
         shutil.copytree(ROOT / 'assets', app / 'assets')
         for source, target in [
             ('packaging/quick-sheet', 'usr/bin/quick-sheet'),
+            ('packaging/quick-sheet.xml', 'usr/share/mime/packages/quick-sheet.xml'),
+            ('assets/Quick-Sheet.svg', 'usr/share/icons/hicolor/scalable/mimetypes/application-x-quick-sheet.svg'),
             ('Quick-Sheet.desktop', f'usr/share/applications/{ID}.desktop'),
             ('assets/Quick-Sheet.svg', f'usr/share/icons/hicolor/scalable/apps/{ID}.svg'),
             ('assets/Quick-Sheet.png', f'usr/share/icons/hicolor/512x512/apps/{ID}.png')]:
@@ -82,12 +84,16 @@ def build(kind):
 Version: {VERSION}-{DEB_RELEASE}
 Architecture: all
 Maintainer: Bob Czys <greenfinch628@users.noreply.github.com>
-Depends: python3, python3-tk, python3-openpyxl (>= 3.1.5)
+Depends: python3, python3-tk, python3-openpyxl (>= 3.1.5), tkdnd, shared-mime-info, desktop-file-utils
 Section: editors
 Priority: optional
 Description: Lightweight workbook spreadsheet
  Spreadsheet with formulas, formatting, session recovery, and Excel import/export.
 ''')
+            for script in ('postinst', 'postrm'):
+                target = stage / 'DEBIAN' / script
+                target.write_text('#!/bin/sh\nset -e\nupdate-mime-database /usr/share/mime\nupdate-desktop-database /usr/share/applications\n')
+                target.chmod(0o755)
             built = work / dest.name
             run('dpkg-deb', '--root-owner-group', '-Zzstd', '--build', str(stage), str(built))
         else:
@@ -100,7 +106,7 @@ Summary: Lightweight workbook spreadsheet
 License: LicenseRef-No-License
 URL: https://github.com/greenfinch628/Quick-Sheet
 BuildArch: noarch
-Requires: python3, python3-tkinter, python3-openpyxl >= 3.1.5
+Requires: python3, python3-tkinter, python3-openpyxl >= 3.1.5, tkdnd, shared-mime-info, desktop-file-utils
 %description
 Spreadsheet with formulas, formatting, session recovery, and Excel import/export.
 The source repository has no declared distribution license.
@@ -109,7 +115,15 @@ The source repository has no declared distribution license.
 %install
 mkdir -p %{{buildroot}}
 cp -a {stage}/. %{{buildroot}}/
+%posttrans
+update-mime-database /usr/share/mime || :
+update-desktop-database /usr/share/applications || :
+%postun
+update-mime-database /usr/share/mime || :
+update-desktop-database /usr/share/applications || :
 %files
+/usr/share/mime/packages/quick-sheet.xml
+/usr/share/icons/hicolor/scalable/mimetypes/application-x-quick-sheet.svg
 /usr/bin/quick-sheet
 /usr/share/quick-sheet
 /usr/share/applications/{ID}.desktop

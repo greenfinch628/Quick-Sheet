@@ -205,3 +205,26 @@ CSV/TSV retain their existing values-only behavior. Excel import continues to
 import only the active Excel worksheet.
 
 Default numeric display uses two decimal places. Change it under **Edit → Settings → Preferences → Default Decimal Places** (0–10). The setting persists between sessions and applies across worksheets; explicit cell or column precision takes precedence. Stored values and calculations retain their precision. CSV/TSV export continues to save displayed values, as indicated by the export warning; use `.qsheet` to preserve original values and formulas.
+
+
+### Linux file opening and desktop drops
+
+`./launch.sh "relative path/Book.qsheet"` or `quick-sheet "/absolute path/Book.qsheet"`
+opens that file instead of the previous session. With no filename, Quick-Sheet
+reopens the last workbook (including unsaved recovery when available); a missing
+last file starts blank. Explicit failures show an error and do not restore another
+workbook.
+
+Drop one or more `.qsheet` files from GNOME Files onto an open window to open each
+in a separate process. The original workbook and its unsaved edits stay in place.
+Other dropped file types are rejected. Source checkouts need the distribution's
+`tkdnd` package (`sudo dnf install tkdnd` on Fedora, `sudo apt install tkdnd` on
+Debian/Ubuntu). RPM and DEB packages declare this dependency automatically; no
+additional Python dependency is needed. Linux launchers use X11/XWayland for Tk.
+
+Packages register the document MIME type and icon and refresh the desktop/MIME
+databases without setting a default application. An existing user-selected default
+is retained. The last window to save session state supplies the next recovery
+workbook; decimal preferences use the last explicit preference change, so closing
+an older window does not revert a newer preference. Save each workbook normally
+before closing multiple windows if you need to retain all documents on disk.
