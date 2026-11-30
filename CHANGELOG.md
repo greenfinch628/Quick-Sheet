@@ -1,34 +1,18 @@
 # Release history
 
-## Unreleased
+## 1.4.0 — 2026-11-30
 
-- Use GNOME's recognized `new-window` desktop action ID so the dock's built-in
-  New Window command passes `--new-window` instead of performing normal startup.
-
-- Extend shared startup with `--new-window`; blank windows no longer erase last-file
-  tracking, and explicit filenames retain precedence. Keep caller-relative paths
-  and quoted arguments through Linux and Windows source launchers.
-- Retain Scopuli's manually added GNOME New Window action in packaged launchers.
-- Add Windows native drops using pinned tkinterdnd2 (including Tk 9 support),
-  PyInstaller dependency collection, per-user document/Open With/Default Apps
-  registration, document icons, and installer cleanup without overriding defaults.
-- Add a Windows New Window Jump List task through the built-in WPF shell wrapper;
-  installer shortcuts use the application's existing AppUserModelID.
-- Give each window independent Save/Discard/Cancel close prompts, preserve recovery
-  for interrupted sessions, and lock concurrent session writes on Windows too.
-- Recognize source/testing launcher overrides during the Fedora updater migration,
-  including desktop actions, while retaining unrelated customized launchers.
-
-- Explicit startup filenames now take precedence over recovery; quoted relative and
-  absolute paths work through both Linux launchers. Missing last files start blank.
-- Fedora/Linux native .qsheet drops open independent processes, one per file, without
-  changing the original workbook. Uses the distribution's lightweight tkdnd package.
-- Package the shared MIME definition and document icon, advertise .qsheet handling,
-  and refresh MIME/desktop databases in RPM and DEB installation/removal scripts.
-  No default application is forced.
-- Serialize Linux session writes, use unique atomic temporary files, merge recent
-  files, and retain newer decimal preferences when an older window closes.
-- Add startup, file-drop, worksheet, and multi-window preference regressions.
+- Normal launch restores the last-used spreadsheet. Opening a specific file takes
+  precedence over session recovery, and missing last-used files start blank.
+- Open an empty spreadsheet with New Window from the GNOME dock or Windows taskbar.
+  Blank windows preserve the last-used spreadsheet setting.
+- Double-click a .qsheet file to open it, or drop it into a Quick-Sheet window to
+  open it in a separate window. Fedora and Windows packages register the file type.
+- Use independent Save, Discard, and Cancel prompts per window. Concurrent session
+  writes preserve recovery data, recent files, and updated decimal preferences.
+- Recognize older Quick-Sheet launchers during Fedora upgrades and preserve
+  unrelated customized launchers.
+- Ship Fedora 44 RPM, Ubuntu 26.04 DEB, and Windows installer packages.
 
 ## 1.3.0 — 2026-11-23
 
