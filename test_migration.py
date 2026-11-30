@@ -60,6 +60,10 @@ class MigrationTests(unittest.TestCase):
             self.assertTrue(list(home.glob('.local/share/quick-sheet/migration-backups/*/Quick-Sheet.desktop')))
             self.assertEqual(user_file.read_text(), 'my data')
             self.assertTrue((repo / 'launch.sh').exists())
+            testing = home / '.local/share/applications/com.greenfinch628.QuickSheet.desktop'
+            testing.write_text(f'[Desktop Entry]\nExec={home}/.local/share/quick-sheet/uat/launch.sh %f\nActions=NewWindow;\n\n[Desktop Action NewWindow]\nExec=quick-sheet --new-window\n')
+            self.module.cleanup(home)
+            self.assertFalse(testing.exists())
             launcher.write_text('[Desktop Entry]\nExec=custom-command\n')
             self.module.cleanup(home)
             self.assertTrue(launcher.exists())

@@ -224,7 +224,28 @@ additional Python dependency is needed. Linux launchers use X11/XWayland for Tk.
 
 Packages register the document MIME type and icon and refresh the desktop/MIME
 databases without setting a default application. An existing user-selected default
-is retained. The last window to save session state supplies the next recovery
-workbook; decimal preferences use the last explicit preference change, so closing
-an older window does not revert a newer preference. Save each workbook normally
-before closing multiple windows if you need to retain all documents on disk.
+is retained. Empty windows do not erase the saved last-file reference. Nonempty windows keep
+independent workbook data and Save/Discard/Cancel close prompts. Decimal preferences
+use the last explicit preference change, so closing an older window does not revert
+a newer preference. Linux and Windows session writes are serialized and atomic.
+
+
+### New Window and Windows integration
+
+`quick-sheet --new-window` starts an independent blank workbook, bypassing recovery.
+An explicit filename takes precedence even when combined with `--new-window`.
+GNOME's launcher context menu provides **New Window**. Windows provides the same
+command in the taskbar Jump List, registered by the installer or `setup_windows.ps1`.
+Both launch wrappers preserve filename arguments and the caller's working directory.
+
+Windows uses `tkinterdnd2==0.6.4` to supply native TkDND libraries for Tk 8 and 9;
+PyInstaller collects the complete dependency. The installer advertises `.qsheet`
+through the `QuickSheet.Workbook` ProgID, Open With, and Default Apps. Commands and
+icons use quoted paths. Registration is per user and does not modify UserChoice or
+force a file-type default. Installer removal cleans its ProgID, Open With entry,
+capabilities, and Jump List task. Source installations use the same built-in WPF
+Jump List helper (`windows_shell.ps1`), without another Python or COM dependency.
+
+Closing a changed workbook offers Save, Discard, or Cancel for that window only.
+Recovery snapshots remain available for interrupted sessions; explicitly discarded
+changes are not restored. Closing a blank window retains the previous document.

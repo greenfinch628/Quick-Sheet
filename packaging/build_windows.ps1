@@ -17,7 +17,7 @@ try {
 
     $repoRoot = (Get-Location).Path
     & $pythonCommand -m PyInstaller --noconfirm --clean --windowed --onedir --name Quick-Sheet `
-        --icon "$repoRoot/assets/Quick-Sheet.ico" --add-data "$repoRoot/VERSION:." `
+        --collect-all tkinterdnd2 --icon "$repoRoot/assets/Quick-Sheet.ico" --add-data "$repoRoot/VERSION:." `
         --add-data "$repoRoot/assets/Quick-Sheet.ico:assets" --add-data "$repoRoot/assets/Quick-Sheet.png:assets" `
         --distpath windows-build/dist --workpath windows-build/work --specpath windows-build main.py
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed with exit $LASTEXITCODE" }

@@ -9,3 +9,8 @@ Categories=Office;Spreadsheet;
 StartupNotify=true
 StartupWMClass=Quicksheet
 MimeType=application/x-quick-sheet;
+Actions=NewWindow;
+
+[Desktop Action NewWindow]
+Name=New Window
+Exec=quick-sheet --new-window

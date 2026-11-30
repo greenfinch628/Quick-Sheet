@@ -68,7 +68,7 @@ class AppTests(unittest.TestCase):
         a.undo()
         self.assertEqual(a.sheet.raw(0,0),'Apple apple')
 
-    def test_close_restores_unsaved_editor_and_view_without_prompt(self):
+    def test_recovery_restores_unsaved_editor_and_view(self):
         a=self.app
         a.sheet.set(0,0,'Header')
         a.sheet.set(1,0,'27')
@@ -78,8 +78,8 @@ class AppTests(unittest.TestCase):
         a.select(1,0)
         a.edit('28')
         a.left=2
-        with patch('main.messagebox.askyesnocancel',side_effect=AssertionError('No close prompt')):
-            a.close()
+        a.persist_session()
+        a.destroy()
         self.app=App(state_path=self.state)
         self.app.update()
         b=self.app

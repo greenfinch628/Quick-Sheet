@@ -90,7 +90,7 @@ class AutoSumAppTests(unittest.TestCase):
         self.assertEqual(a.active,(1,0)); self.assertEqual(a.sheet.raw(1,1),'=AUTOSUM(A2:A2)')
         for number in ('5','6'): a.edit(number); a.finish_edit(move=True)
         self.assertEqual(a.sheet.value(1,1),11); self.assertEqual(a.sheet.raw(0,1),'Total')
-        a.close(); self.app=test_app.App(state_path=self.state); self.app.update(); a=self.app
+        a.persist_session(); a.destroy(); self.app=test_app.App(state_path=self.state); self.app.update(); a=self.app
         a.select(3,0); a.formula.insert(0,'7'); a.formula_commit()
         self.assertEqual(a.sheet.raw(1,1),'=AUTOSUM(A2:A4)'); self.assertEqual(a.sheet.value(1,1),18)
 

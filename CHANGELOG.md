@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Extend shared startup with `--new-window`; blank windows no longer erase last-file
+  tracking, and explicit filenames retain precedence. Keep caller-relative paths
+  and quoted arguments through Linux and Windows source launchers.
+- Retain Scopuli's manually added GNOME New Window action in packaged launchers.
+- Add Windows native drops using pinned tkinterdnd2 (including Tk 9 support),
+  PyInstaller dependency collection, per-user document/Open With/Default Apps
+  registration, document icons, and installer cleanup without overriding defaults.
+- Add a Windows New Window Jump List task through the built-in WPF shell wrapper;
+  installer shortcuts use the application's existing AppUserModelID.
+- Give each window independent Save/Discard/Cancel close prompts, preserve recovery
+  for interrupted sessions, and lock concurrent session writes on Windows too.
+- Recognize source/testing launcher overrides during the Fedora updater migration,
+  including desktop actions, while retaining unrelated customized launchers.
+
 - Explicit startup filenames now take precedence over recovery; quoted relative and
   absolute paths work through both Linux launchers. Missing last files start blank.
 - Fedora/Linux native .qsheet drops open independent processes, one per file, without

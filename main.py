@@ -4,6 +4,7 @@ import json
 import io
 import sys
 import subprocess
+import uuid
 from session_storage import update_state
 from pathlib import Path
 import tkinter as tk
@@ -32,7 +33,7 @@ class App(tk.Tk):
         sheet.default_decimal_places = getattr(self, 'default_decimal_places', 2)
         self._sheet = sheet
 
-    def __init__(self, state_path=None, filename=None):
+    def __init__(self, state_path=None, filename=None, new_window=False):
         if sys.platform=='win32':
             import ctypes
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('QuickSheet.Desktop')
@@ -66,6 +67,7 @@ class App(tk.Tk):
         self._header_axis=None
         self.undo_stack = []
         self.redo_stack = []
+        self.window_id = uuid.uuid4().hex
         self.state_path = Path(state_path) if state_path else default_state_path()
         self.internal_clipboard = None
         self.search_text = ''
@@ -181,7 +183,9 @@ class App(tk.Tk):
         self.select(0,0)
         # Settle menu geometry before restoring the saved client size on Windows.
         self.update_idletasks()
-        self.restore_session(restore_workbook=filename is None)
+        self._restoring_session = True
+        self.restore_session(restore_workbook=filename is None and not new_window)
+        self._restoring_session = False
         self.enable_file_drops()
         if filename is not None:
             self.after_idle(lambda: self.open_path(str(Path(filename).resolve())))
@@ -1296,17 +1300,17 @@ class App(tk.Tk):
             self.refresh_selection()
         return len(changes)
 
-    def persist_session(self):
+    def persist_session(self, discard=False):
         self.update_idletasks()
         self.settle_worksheet()
-        state={'workbook':self.workbook_data(), 'worksheet_views':[item['view'] for item in self.worksheets], 'sheet':self.sheet.dump(),'path':self.path,'dirty':self.dirty,
+        state={'window_id':self.window_id, 'workbook':self.workbook_data(), 'worksheet_views':[item['view'] for item in self.worksheets], 'sheet':self.sheet.dump(),'path':self.path,'dirty':self.dirty,
                'active':self.active,'anchor':self.anchor,'top':self.top,'left':self.left,
                'keyboard_end':self._keyboard_end,
                'default_decimal_places':self.default_decimal_places,
                'geometry':self.geometry(),'maximized':self.state()=='zoomed',
                'undo':self.undo_stack,'redo':self.redo_stack,'search':self.search_text,'recent':self.recent_files}
         update_state(self.state_path, state,
-                     preference_changed=getattr(self, '_preference_changed', False))
+                     preference_changed=getattr(self, '_preference_changed', False), discard=discard)
         self._preference_changed = False
 
     def restore_session(self, restore_workbook=True):
@@ -1327,9 +1331,13 @@ class App(tk.Tk):
                 return
             # Keep dirty recovery snapshots, but reopen clean files from disk.
             path=state.get('path')
+            if not path and not state.get('dirty'):
+                path=state.get('last_file')
             if path and not Path(path).is_file(): return
             if path and not state.get('dirty'):
                 self.open_path(path)
+            elif not state.get('sheet'):
+                return
             elif 'workbook' in state:
                 self.load_workbook(state['workbook'],state.get('path'))
             else:
@@ -1469,13 +1477,21 @@ class App(tk.Tk):
         path=str(Path(path).resolve())
         self.recent_files=[path]+[p for p in self.recent_files if p!=path][:9]
         self.update_recent_menu()
+        if not getattr(self, '_restoring_session', False):
+            try: self.persist_session()
+            except Exception as error:
+                self.dialogs.showerror('Could not remember session', str(error))
 
     def enable_file_drops(self):
         """Use the small native Tcl extension; no Python DnD wrapper required."""
-        if sys.platform != 'linux': return
+        if sys.platform not in ('linux', 'win32'): return
         try:
-            self.tk.call('package', 'require', 'tkdnd')
-        except tk.TclError:
+            if sys.platform == 'win32':
+                from tkinterdnd2 import TkinterDnD
+                TkinterDnD.require(self)
+            else:
+                self.tk.call('package', 'require', 'tkdnd')
+        except (tk.TclError, ImportError, RuntimeError):
             # Source checkouts can still run without the packaged dependency.
             print('Quick-Sheet: file drops require the tkdnd package.', file=sys.stderr)
             return
@@ -1486,6 +1502,9 @@ class App(tk.Tk):
     def spawn_file(self, path):
         command = ([sys.executable] if getattr(sys, 'frozen', False) else
                    [sys.executable, str(Path(__file__).resolve())])
+        if sys.platform == 'win32' and not getattr(sys, 'frozen', False):
+            windowed = Path(sys.executable).with_name('pythonw.exe')
+            if windowed.exists(): command[0] = str(windowed)
         subprocess.Popen(command + [str(Path(path).resolve())], start_new_session=True)
 
     def drop_files(self, data):
@@ -1573,8 +1592,14 @@ class App(tk.Tk):
     def close(self):
         self.selection_drag.cancel()
         if self.focus_get()==self.formula: self.formula_commit()
-        self.finish_edit()
-        try: self.persist_session()
+        self.settle_worksheet()
+        discard = False
+        if self.dirty:
+            answer = self.dialogs.askyesnocancel('Unsaved workbook', 'Save your changes before closing this window?')
+            if answer is None: return
+            if answer and not self.save(): return
+            discard = not answer
+        try: self.persist_session(discard=discard)
         except Exception as error:
             self.dialogs.showerror('Could not remember session',f'Your window will stay open so your work is retained.\n\n{error}')
             return
@@ -1588,6 +1613,7 @@ if __name__=='__main__':
     else:
         import argparse
         parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument('--new-window', action='store_true', help='Open an empty independent window')
         parser.add_argument('filename', nargs='?')
         args = parser.parse_args()
-        App(filename=args.filename).mainloop()
+        App(filename=args.filename, new_window=args.new_window).mainloop()

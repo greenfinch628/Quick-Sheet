@@ -3,6 +3,7 @@
 set -Eeuo pipefail
 exec /usr/bin/python3 - "$@" <<'PY'
 import ast
+import configparser
 import hashlib
 import os
 import platform
@@ -56,12 +57,18 @@ def migrate(home):
 
 def cleanup(home):
     backup = home / '.local/share/quick-sheet/migration-backups' / time.strftime('%Y%m%d-%H%M%S')
-    launcher = home / '.local/share/applications/Quick-Sheet.desktop'
-    if launcher.is_file():
+    for filename in ('Quick-Sheet.desktop', 'com.greenfinch628.QuickSheet.desktop'):
+        launcher = home / '.local/share/applications' / filename
+        if not launcher.is_file(): continue
         text = launcher.read_text()
-        entries = dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
+        parser = configparser.ConfigParser(interpolation=None, strict=False)
+        parser.read_string(text)
+        entries = parser['Desktop Entry'] if parser.has_section('Desktop Entry') else {}
         expected = str(home / 'Applications/quick-sheet/launch.sh')
-        if entries.get('Exec') in (expected, f'"{expected}"'):
+        testing = str(home / '.local/share/quick-sheet/uat/launch.sh')
+        recognized = {command + suffix for path in (expected, testing)
+                      for command in (path, f'"{path}"') for suffix in ('', ' %f')}
+        if entries.get('Exec') in recognized:
             print(f'Obsolete manual launcher: {launcher}\n  Backup: {backup / launcher.name}')
             backup.mkdir(parents=True, exist_ok=True)
             shutil.copy2(launcher, backup / launcher.name)
