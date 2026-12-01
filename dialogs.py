@@ -259,3 +259,122 @@ def _center_windows_dialogs(pid,active,owner):
 
 if __name__=='__main__' and sys.platform=='win32' and len(sys.argv)==8 and sys.argv[1]=='--center-native':
     _center_windows_dialogs(int(sys.argv[2]),sys.argv[3],list(map(int,sys.argv[4:])))
+
+
+class SearchableFontSelector(ttk.Combobox):
+    """Editable font box with a nonmodal list, so typing keeps matches visible."""
+    def __init__(self, master, **kwargs):
+        self.popup = None
+        self.matches = None
+        self._outside_binding = None
+        super().__init__(master, **kwargs)
+        self.bind('<Button-1>', self._press)
+        self.bind('<Down>', lambda e: self._move(1))
+        self.bind('<Up>', lambda e: self._move(-1))
+        self.bind('<Alt-Down>', lambda e: self._show())
+        self.bind('<Return>', self._choose)
+        self.bind('<Escape>', self._escape)
+        self.bind('<Tab>', lambda e: self._hide())
+        self.bind('<FocusOut>', lambda e: self.after_idle(self._check_focus))
+        self.bind('<Unmap>', lambda e: self._hide())
+        self.bind('<Destroy>', lambda e: self._hide())
+
+    def configure(self, cnf=None, **kwargs):
+        result = super().configure(cnf, **kwargs)
+        if 'values' in kwargs and self.popup is not None:
+            self._populate()
+        return result
+
+    def _press(self, event):
+        if 'arrow' in self.identify(event.x,event.y):
+            if self.popup is None: self._show()
+            else: self._hide()
+            return 'break'
+        # The standard Entry bindings place the cursor/select text normally.
+
+    def _show(self):
+        if self.popup is not None: return 'break'
+        self.focus_set()
+        self.popup = tk.Toplevel(self)
+        self.popup.withdraw()
+        self.popup.overrideredirect(True)
+        self.popup.transient(self.winfo_toplevel())
+        frame = ttk.Frame(self.popup, borderwidth=1, relief='solid')
+        frame.pack(fill='both',expand=True)
+        self.matches = tk.Listbox(frame,exportselection=False,takefocus=False,
+                                  font='TkTextFont',activestyle='dotbox',borderwidth=0)
+        scrollbar = ttk.Scrollbar(frame,orient='vertical',command=self.matches.yview)
+        self.matches.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side='right',fill='y')
+        self.matches.pack(side='left',fill='both',expand=True)
+        self.matches.bind('<ButtonPress-1>',self._point)
+        self.matches.bind('<ButtonRelease-1>',self._choose)
+        self._outside_binding = self.winfo_toplevel().bind('<ButtonPress-1>',self._outside,add='+')
+        self._populate()
+        self.popup.deiconify()
+        self.popup.lift()
+        return 'break'
+
+    def _populate(self):
+        values = self.cget('values')
+        self.matches.delete(0,'end')
+        for value in values: self.matches.insert('end',value)
+        rows = max(1,min(10,len(values)))
+        self.matches.configure(height=rows)
+        self.popup.update_idletasks()
+        height = self.popup.winfo_reqheight()
+        x = min(self.winfo_rootx(),max(0,self.winfo_screenwidth()-self.winfo_width()))
+        y = self.winfo_rooty()+self.winfo_height()
+        if y+height > self.winfo_screenheight(): y = max(0,self.winfo_rooty()-height)
+        self.popup.geometry(f'{self.winfo_width()}x{height}+{max(0,x)}+{y}')
+
+    def _point(self, event):
+        self.matches.selection_clear(0,'end')
+        if self.matches.size():
+            index = self.matches.nearest(event.y)
+            self.matches.selection_set(index)
+            self.matches.activate(index)
+        return 'break'  # Leave keyboard focus in the editable font name.
+
+    def _move(self, direction):
+        if self.popup is None: return self._show()
+        selected = self.matches.curselection()
+        index = selected[0]+direction if selected else (0 if direction>0 else self.matches.size()-1)
+        if self.matches.size():
+            index = max(0,min(index,self.matches.size()-1))
+            self.matches.selection_clear(0,'end')
+            self.matches.selection_set(index)
+            self.matches.activate(index)
+            self.matches.see(index)
+        return 'break'
+
+    def _choose(self, event=None):
+        if self.popup is None: return
+        selected = self.matches.curselection()
+        if selected:
+            self.set(self.matches.get(selected[0]))
+            self.event_generate('<<ComboboxSelected>>')
+        self._hide()
+        self.focus_set()
+        return 'break'
+
+    def _escape(self, event):
+        if self.popup is not None:
+            self._hide()
+            return 'break'
+
+    def _check_focus(self):
+        if self.popup is not None and self.focus_get() is not self:
+            self._hide()
+
+    def _outside(self, event):
+        if event.widget is not self:
+            self._hide()
+
+    def _hide(self):
+        if self._outside_binding is not None:
+            self.winfo_toplevel().unbind('<ButtonPress-1>',self._outside_binding)
+            self._outside_binding = None
+        popup, self.popup = self.popup, None
+        self.matches = None
+        if popup is not None: popup.destroy()

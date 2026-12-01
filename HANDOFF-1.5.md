@@ -59,6 +59,17 @@ processes. Two existing launcher/preference migration tests also passed.
 Python compilation and `git diff --check` passed. Native Windows Script Host test
 was skipped on Fedora. No full unrelated regression suite was run.
 
+## Font selector acceptance follow-up
+
+The user approved the overall development result and requested that font dropdowns
+remain open while clicking/typing in the name field. The font selectors now use
+a nonmodal Tk list popup while retaining their ttk editable fields and existing
+filtering/validation. Three targeted tests passed: actual arrow/entry clicks and
+typing with the list open, mouse/keyboard selection and dismissal, and Settings
+validation/Cancel. Native Windows popup activation remains part of Nauvoo testing.
+The updated development launcher is unchanged; restart Quick-Sheet to load the fix.
+Release packaging remains pending explicit authorization.
+
 ## Fedora acceptance
 
 The Scopuli source checkout is updated on the development branch. A per-user

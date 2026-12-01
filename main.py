@@ -13,7 +13,7 @@ from app_info import APP_NAME, VERSION, WINDOW_CLASS, default_state_path
 from sheet import Sheet, address, coordinates
 from formulas import translate
 from fileio import read_sheet, write_sheet, read_workbook, write_workbook, validate_workbook
-from dialogs import Dialogs, SizeDialog
+from dialogs import Dialogs, SizeDialog, SearchableFontSelector
 from context_menu import ContextMenu
 from selection_drag import SelectionDrag
 import re
@@ -1407,7 +1407,7 @@ class App(tk.Tk):
                 ('Cell Font','cell',self.default_cell_font,self.default_cell_size)]):
             ttk.Label(win,text=label).grid(row=row,column=0,padx=12,pady=10,sticky='w')
             name, number = tk.StringVar(value=family), tk.StringVar(value=str(size))
-            selector = ttk.Combobox(win,textvariable=name,values=families,width=32)
+            selector = SearchableFontSelector(win,textvariable=name,values=families,width=32)
             selector.grid(row=row,column=1,padx=5)
             def filter_fonts(*args, control=selector, value=name):
                 control.configure(values=[f for f in families if value.get().casefold() in f.casefold()])
