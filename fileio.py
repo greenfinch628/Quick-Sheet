@@ -40,7 +40,9 @@ def read_sheet(path):
                 elif fmt!='General': st['format']='Decimal'
                 if fmt not in ('General','@') and not cell.is_date: st['decimals']=0
                 if '.' in fmt: st['decimals']=len(re.match(r'[0#]*',fmt.split('.',1)[1])[0])
-                st.update(bold=bool(cell.font.bold),italic=bool(cell.font.italic))
+                st.update(bold=bool(cell.font.bold),italic=bool(cell.font.italic),underline=bool(cell.font.underline))
+                if cell.font.name: st['font_family']=cell.font.name
+                if cell.font.sz: st['font_size']=int(cell.font.sz)
                 if cell.alignment.horizontal in ('left','center','right'): st['alignment']=cell.alignment.horizontal
                 if cell.font.color and cell.font.color.type=='rgb': st['foreground']='#'+cell.font.color.rgb[-6:]
                 if cell.fill.fill_type=='solid' and cell.fill.fgColor.type=='rgb': st['background']='#'+cell.fill.fgColor.rgb[-6:]
@@ -77,7 +79,7 @@ def write_sheet(sheet,path):
                     if isinstance(value,str): target.data_type='s'
                 decimals=int(st.get('decimals',0)); digits='.'+'0'*decimals if decimals else ''
                 target.number_format={'Text':'@','Decimal':'#,##0'+digits,'Currency':'$#,##0'+digits,'Percentage':'0'+digits+'%','Date':'yyyy-mm-dd','Date/time':'yyyy-mm-dd hh:mm:ss'}.get(st.get('format'),'0'+digits)
-                target.font=Font(name=sheet.cell_font,size=sheet.cell_size,bold=st.get('bold',False),italic=st.get('italic',False),color=st.get('foreground','#192c3b').lstrip('#'))
+                target.font=Font(name=st.get('font_family',sheet.cell_font),size=st.get('font_size',sheet.cell_size),underline='single' if st.get('underline') else None,bold=st.get('bold',False),italic=st.get('italic',False),color=st.get('foreground','#192c3b').lstrip('#'))
                 target.alignment=Alignment(horizontal=st.get('alignment','left'))
                 if st.get('background'): target.fill=PatternFill('solid',fgColor=st['background'].lstrip('#'))
             for key,value in sheet.col_widths.items(): ws.column_dimensions[address(0,int(key))[:-1]].width=max(1,(value-5)/7)

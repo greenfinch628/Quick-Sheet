@@ -76,6 +76,37 @@ class App(tk.Tk):
         self.search_text = ''
         self.recent_files = []
         self.table_var = tk.BooleanVar()
+        typography = ttk.Frame(self, padding=(10, 2, 10, 4))
+        typography.pack(fill='x')
+        self.font_families = sorted(set(font.families(self)),key=str.casefold)
+        self.selection_font = tk.StringVar(value=self.sheet.cell_font)
+        self.selection_size = tk.StringVar(value=str(self.sheet.cell_size))
+        self.font_control = SearchableFontSelector(typography,textvariable=self.selection_font,
+                                                   values=self.font_families,width=24)
+        self.font_control.pack(side='left',padx=(0,6))
+        self.selection_font.trace_add('write',lambda *args:self.font_control.configure(
+            values=[f for f in self.font_families if self.selection_font.get().casefold() in f.casefold()]))
+        self.font_control.bind('<<ComboboxSelected>>',self.apply_cell_font)
+        self.font_control.bind('<Return>',self.apply_cell_font,add='+')
+        self.font_size_control = ttk.Combobox(typography,textvariable=self.selection_size,width=5,
+            values=(8,9,10,11,12,14,16,18,20,24,28,32,36,48,72))
+        self.font_size_control.pack(side='left',padx=(0,8))
+        self.font_size_control.bind('<<ComboboxSelected>>',self.apply_cell_size)
+        self.font_size_control.bind('<Return>',self.apply_cell_size)
+        self.font_size_control.bind('<FocusOut>',lambda event:self.apply_cell_size(event,quiet=True))
+        self.emphasis_vars = {}
+        self.emphasis_buttons = {}
+        for key,label in [('bold','B'),('italic','I'),('underline','U')]:
+            variable = self.emphasis_vars[key] = tk.BooleanVar()
+            button = ttk.Checkbutton(typography,text=label,variable=variable,
+                style=key.title()+'.Toolbutton',width=3,
+                command=lambda k=key:self.apply_style(**{k:self.emphasis_vars[k].get()}))
+            button.pack(side='left',padx=1)
+            self.emphasis_buttons[key] = button
+        self.text_color_button = ttk.Button(typography,text='Text color…',command=lambda:self.cell_color('foreground'))
+        self.text_color_button.pack(side='left',padx=(8,3))
+        self.fill_color_button = ttk.Button(typography,text='Fill color…',command=lambda:self.cell_color('background'))
+        self.fill_color_button.pack(side='left',padx=3)
         formatting = ttk.Frame(self, padding=(10, 2, 10, 8))
         formatting.pack(fill='x')
         ttk.Label(formatting, text='Align').pack(side='left')
@@ -590,7 +621,7 @@ class App(tk.Tk):
         return max(35,int(self.sheet.col_widths.get(str(c),self.W)))
 
     def row_height(self,r):
-        return max(20,int(self.sheet.row_heights.get(str(r),self.H)))
+        return max(20,int(self.sheet.row_heights.get(str(r),getattr(self,'_automatic_row_heights',{}).get(r,self.H))))
 
     def cell_rect(self,r,c):
         x=self.GUTTER+sum(self.column_width(j) for j in range(self.left,c))
@@ -608,13 +639,21 @@ class App(tk.Tk):
         if not hasattr(self,'canvas'): return
         cv=self.canvas; cv.delete('all')
         width,height=cv.winfo_width(),cv.winfo_height()
+        fonts = {}
+        self._automatic_row_heights = {}
+        for cell,style in self.sheet.styles.items():
+            if any(k in style for k in ('font_family','font_size','bold','italic','underline')):
+                key = self.cell_font_key(style)
+                if key not in fonts: fonts[key] = self.make_cell_font(style)
+                row = coordinates(cell)[0]
+                self._automatic_row_heights[row] = max(self._automatic_row_heights.get(row,self.H),
+                                                        fonts[key].metrics('linespace')+10)
         self.visible_rows=[]
         y=self.H
         for r in self.rows():
             if y>=height and self.visible_rows: break
             self.visible_rows.append(r); y+=self.row_height(r)
         r1,c1,r2,c2=self.bounds()
-        fonts={}
         x=self.GUTTER; c=self.left
         while x<max(width,self.GUTTER+1):
             w=self.column_width(c)
@@ -628,10 +667,8 @@ class App(tk.Tk):
                 frozen=self.sheet.table and r==0
                 bg='#deebff' if selected else st.get('background','#eef3f8' if frozen else 'white')
                 cv.create_rectangle(x,y,x+w,y+h,fill=bg,outline='#e1e6ec')
-                key=(bool(st.get('bold')),bool(st.get('italic')))
-                if key not in fonts:
-                    fonts[key]=font.Font(family=self.sheet.cell_font,size=self.sheet.cell_size,
-                                         weight='bold' if key[0] else 'normal',slant='italic' if key[1] else 'roman')
+                key=self.cell_font_key(st)
+                if key not in fonts: fonts[key]=self.make_cell_font(st)
                 text=self.sheet.display(r,c)
                 if frozen: text=text or address(0,c)[:-1]
                 available=w-14-(self.DROPDOWN_WIDTH if frozen else 0)
@@ -689,6 +726,10 @@ class App(tk.Tk):
     def update_format_controls(self):
         style=self.sheet.style(*self.active)
         self.fmt.set(style.get('format','General'))
+        self.selection_font.set(style.get('font_family',self.sheet.cell_font))
+        self.font_control.configure(values=self.font_families)
+        self.selection_size.set(str(style.get('font_size',self.sheet.cell_size)))
+        for key,variable in self.emphasis_vars.items(): variable.set(bool(style.get(key,False)))
         self._updating_decimals=True
         try: self.dec.set(style.get('decimals',self.sheet.default_decimal_places))
         finally: self._updating_decimals=False
@@ -898,7 +939,8 @@ class App(tk.Tk):
             self.draw()
         if r not in self.visible_rows: return
         x,y,w,h=self.cell_rect(r,c)
-        self.editor=ttk.Entry(self.canvas,font=self.cell_font)
+        self.editor_font=self.make_cell_font(self.sheet.style(r,c))
+        self.editor=ttk.Entry(self.canvas,font=self.editor_font)
         self.editor.place(x=x+1,y=y+1,width=w-2,height=h-2)
         self.editor.insert(0,self.sheet.raw(r,c) if initial is None else initial)
         if initial is None: self.editor.select_range(0,'end')
@@ -1042,12 +1084,55 @@ class App(tk.Tk):
         self.select(0,0)
         self.changed()
 
-    def apply_style(self, **changes):
-        self.finish_edit(); self.checkpoint()
+    def cell_font_key(self, style):
+        return (style.get('font_family',self.sheet.cell_font),style.get('font_size',self.sheet.cell_size),
+                bool(style.get('bold')),bool(style.get('italic')),bool(style.get('underline')))
+
+    def make_cell_font(self, style):
+        family,size,bold,italic,underline = self.cell_font_key(style)
+        return font.Font(root=self,family=family,size=size,weight='bold' if bold else 'normal',
+                         slant='italic' if italic else 'roman',underline=underline)
+
+    def apply_cell_font(self, event=None):
+        canonical = {name.casefold():name for name in self.font_families}
+        value = canonical.get(self.selection_font.get().casefold())
+        if value is None:
+            self.dialogs.showerror('Invalid font','Select an available font family.')
+            self.update_format_controls()
+        else: self.apply_style(font_family=value)
+        return 'break'
+
+    def apply_cell_size(self, event=None, quiet=False):
+        try:
+            value = int(self.selection_size.get())
+            if not 1 <= value <= 200: raise ValueError()
+        except ValueError:
+            if not quiet: self.dialogs.showerror('Invalid font size','Enter a whole number from 1 through 200 points.')
+            self.update_format_controls()
+            return 'break'
         a,b,d,f=self.bounds()
+        if any(self.sheet.style(r,c).get('font_size',self.sheet.cell_size)!=value
+               for r in range(a,d+1) for c in range(b,f+1)):
+            self.apply_style(font_size=value)
+        return 'break'
+
+    def cell_color(self, key):
+        self.finish_edit()
+        current = self.sheet.style(*self.active).get(key,'#192c3b' if key=='foreground' else '#ffffff')
+        picked = self.dialogs.askcolor(current)[1]
+        if picked: self.apply_style(**{key:picked})
+
+    def apply_style(self, **changes):
+        self.finish_edit()
+        if self.focus_get()==self.formula: self.formula_commit()
+        a,b,d,f=self.bounds()
+        if all(all(self.sheet.styles.get(address(r,c),{}).get(k)==v for k,v in changes.items())
+               for r in range(a,d+1) for c in range(b,f+1)): return
+        self.checkpoint()
         for r in range(a,d+1):
             for c in range(b,f+1): self.sheet.styles.setdefault(address(r,c),{}).update(changes)
         self.changed()
+        self.update_format_controls()
 
     def style_dialog(self):
         self.finish_edit()
@@ -1230,6 +1315,8 @@ class App(tk.Tk):
         self.H=max(28,self.cell_font.metrics('linespace')+10)
         ttk.Style(self).configure('.',font=self.menu_font)
         self.option_add('*Menu.font',self.menu_font)
+        for key in ('bold','italic','underline'):
+            ttk.Style(self).configure(key.title()+'.Toolbutton',font=(self.ui_font,self.ui_size,key))
         if hasattr(self,'menubar'):
             def style_menu(menu):
                 menu.configure(font=self.menu_font)

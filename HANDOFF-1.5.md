@@ -70,6 +70,22 @@ validation/Cancel. Native Windows popup activation remains part of Nauvoo testin
 The updated development launcher is unchanged; restart Quick-Sheet to load the fix.
 Release packaging remains pending explicit authorization.
 
+## Selected-cell typography follow-up
+
+Added a dedicated toolbar row with searchable font family, editable font size
+(1–200 points), bold/italic/underline toggles and native text/fill color pickers.
+Controls apply to the selected cells and reflect the active cell. Explicit styles
+are rendered in the grid and editor, retained in undo/native files/recovery, and
+imported/exported through Excel. Global defaults and unrelated cells stay intact.
+Rows without explicit heights fit larger styled fonts; manual heights are retained.
+Eight focused tests passed for selection ranges/rows/columns, mixed sizes, colors,
+validation/cancel, rendering/editor fonts, undo/redo, native/Excel/recovery round
+trips, prior font popup interaction, Settings and existing alignment. The final
+full-list-on-selection adjustment passed its affected typography test. The toolbar
+was visually inspected on an isolated Fedora display. Native Windows GUI testing
+remains deferred. Acceptance: select cells, change each control, verify neighboring
+cells and new-worksheet defaults are unchanged, then undo/save/reopen.
+
 ## Fedora acceptance
 
 The Scopuli source checkout is updated on the development branch. A per-user
