@@ -68,14 +68,13 @@ class EditingFormattingTests(unittest.TestCase):
         self.assertEqual(a.hit(SimpleNamespace(x=a.GUTTER+201,y=a.H+51)),(1,1))
         a.select(0,0); a.structure(0)
         self.assertEqual(a.sheet.raw(1,2),'=B2+$A$2')
-    def test_recent_files_and_unsaved_cancellation(self):
+    def test_open_import_and_unsaved_cancellation(self):
         from unittest.mock import patch
         from pathlib import Path
         a=self.app
         path=Path(self.temp.name)/'data.tsv'; path.write_text('a\tb\n1\t2')
         a.open_path(str(path))
         self.assertTrue(a.dirty); self.assertIsNone(a.path)
-        self.assertEqual(a.recent_files[0],str(path.resolve()))
         with patch.object(a.dialogs, 'unsaved_changes', return_value='cancel'): a.new()
         self.assertEqual(a.sheet.raw(1,1),'2')
         target=Path(self.temp.name)/'saved.mini'
@@ -84,7 +83,6 @@ class EditingFormattingTests(unittest.TestCase):
         self.assertFalse(a.dirty)
         a.close()
         self.app=test_app.App(state_path=self.state)
-        self.assertEqual(self.app.recent_files[0],str(target.resolve()))
 
     def test_percentage_dates_and_style_roundtrip(self):
         s=Sheet(); s.set(0,0,'0.125'); s.styles['A1']={'format':'Percentage','decimals':1}

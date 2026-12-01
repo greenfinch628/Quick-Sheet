@@ -43,14 +43,25 @@ class FileOpeningTests(TestCase):
         old = self.workbook('old.qsheet', 'old')
         new = self.workbook('spaced ü {braces} $; file.qsheet', 'new')
         app = self.app(str(old))
-        app.set_default_decimal_places(4)
+        from session_storage import Store
+        store = Store(self.state)
+        prefs = store.change_preferences({'recent': [str(old)], 'recent_limit': 7,
+                                          'default_worksheets': 4, 'default_decimal_places': 4})
+        app.sheet.set(0, 0, 'saved again')
+        self.assertTrue(app.save())
         app.close()
-        restored = self.app()
-        self.assertIsNotNone(restored.startup)
-        self.assertEqual(restored.startup_paths, [str(old)])
-        restored.open_startup_recent()
-        self.assertEqual(restored.path, str(old))
-        self.assertEqual(restored.sheet.raw(0, 0), 'old')
+        blank = self.app()
+        self.assertIsNone(blank.path)
+        self.assertFalse(blank.dirty)
+        self.assertEqual(blank.title(), 'Untitled — Quick-Sheet')
+        self.assertEqual(blank.sheet.cells, {})
+        self.assertEqual(len(blank.worksheets), 1)
+        self.assertEqual(blank.sheet.default_decimal_places, 4)
+        self.assertEqual(blank.store.prefs(), prefs)
+        labels = [blank.file_menu.entrycget(i, 'label')
+                  for i in range(blank.file_menu.index('end')+1)
+                  if blank.file_menu.type(i) == 'command']
+        self.assertEqual(labels, ['New', 'Open…', 'Save', 'Save As…', 'Exit'])
         import os
         relative = os.path.relpath(new)
         explicit = self.app(relative)
@@ -63,20 +74,6 @@ class FileOpeningTests(TestCase):
             error.assert_called_once()
         self.assertIsNone(bad.path)
         self.assertEqual(bad.sheet.cells, {})
-        old.unlink()
-        new.unlink()  # The explicit open is now the last successful file.
-        blank = self.app()
-        self.assertIsNone(blank.path)
-        self.assertEqual(blank.sheet.cells, {})
-        self.assertEqual(blank.startup_paths, [str(new), str(old)])
-        with patch.object(blank.dialogs, 'showerror') as error:
-            blank.open_startup_recent()
-            error.assert_called_once()
-            self.assertIn(str(new), error.call_args.args[1])
-        self.assertIsNotNone(blank.startup)
-        blank.new()
-        self.assertIsNone(blank.startup)
-
     def test_drop_multiple_uses_tcl_list_and_preserves_original(self):
         app = self.app()
         app.sheet.set(0, 0, 'unsaved')
@@ -114,14 +111,13 @@ class FileOpeningTests(TestCase):
         first.close()
         self.assertEqual(first.store.prefs()['default_decimal_places'], 7)
 
-    def test_new_window_bypasses_recent_screen(self):
+    def test_new_window_starts_blank(self):
         path = self.workbook('last used.qsheet', 'last')
         self.app(str(path)).close()
         empty = self.app(new_window=True)
-        self.assertIsNone(empty.startup)
         self.assertIsNone(empty.path)
         self.assertEqual(empty.sheet.cells, {})
-        self.assertEqual(len(empty.worksheets), 2)
+        self.assertEqual(len(empty.worksheets), 1)
         self.assertEqual(self.app(str(path), new_window=True).path, str(path))
 
     def test_close_checks_only_its_window_and_discard_keeps_disk(self):

@@ -110,14 +110,14 @@ Ctrl+F opens Find, F3 finds next, and Ctrl+H opens Replace. Search is case-insen
 
 ## Opening and saving files
 
-Ctrl+O opens `.qsheet`, `.mini`, CSV, TSV, or XLSX. Ctrl+S saves; Ctrl+Shift+S opens Save As with all five formats. File lists recent filenames directly; Settings controls the displayed count (0–30, initially 10). Standard launch shows New Sheet and the most recent files first. History retains up to 30 unique paths. If a file is unavailable, Quick-Sheet displays an error and returns to the startup screen. Clear Recent Files removes the history.
+Ctrl+O opens `.qsheet`, `.mini`, CSV, TSV, or XLSX. Ctrl+S saves; Ctrl+Shift+S opens Save As with all five formats. Launch without a filename to open a blank, untitled workbook with one worksheet.
 
 - `.qsheet` is the full-workbook Quick-Sheet format, including all worksheets, styles, dimensions, fonts, and filters. Legacy `.mini` retains one worksheet.
 - CSV/TSV import handles quoted fields and UTF-8 BOMs. Export writes displayed values, including filtered rows. Saving with formulas/styles asks before using a values-only format.
 - XLSX imports the active worksheet, formulas, supported formats/styles, sizes, and a frozen first row. It opens as an unsaved import so the original workbook is protected. Save As creates a single-sheet workbook. Other tabs, charts, macros, merges, and unsupported Excel features are not retained. Excel may recalculate formulas when opening a saved workbook. Import is limited to one million cells.
 - File > Save writes to the current workbook. For an untitled workbook, choose a filename and location. Save As lets you write a copy and continue working in that file. Native saves use a temporary file and replacement.
 - File > Exit, the window close button, and actions that replace a modified workbook offer Save, Discard, and Cancel. Each window checks its own workbook. Canceling or failing to save leaves the edits open.
-- Preferences use `$XDG_DATA_HOME/quick-sheet/preferences.json` (normally `~/.local/share/quick-sheet/preferences.json`) or `%APPDATA%/Quick-Sheet/preferences.json`. The upgrade retains preferences, earlier recovery files, and native workbooks. Standard launch uses recent-file history; workbook edits are saved explicitly.
+- Preferences use `$XDG_DATA_HOME/quick-sheet/preferences.json` (normally `~/.local/share/quick-sheet/preferences.json`) or `%APPDATA%/Quick-Sheet/preferences.json`. The upgrade retains preferences, earlier recovery files, and native workbooks. Workbook edits are saved explicitly.
 
 ## Shared code and updates
 
@@ -208,15 +208,15 @@ save path and unsaved status intact; save as `.qsheet` to save the whole workboo
 CSV/TSV retain their existing values-only behavior. Excel import continues to
 import only the active Excel worksheet.
 
-**Edit → Settings…** provides independent searchable Menu Font and Cell Font families and sizes, Default Decimal Places (0–10, initially 2), Default Number of Recent Files (0–30, initially 10), and Default Number of Worksheets (1–20, initially 2). Font lists dynamically filter by case-insensitive partial names. OK validates and persists; Cancel or X discards edits. Menu fonts update other open windows within one second. Cell font and decimal defaults affect only newly created worksheets. Existing worksheet defaults and explicit formats remain in `.qsheet` files; older files adopt current defaults for missing fields on opening and are migrated only on explicit saving. Stored numeric values remain unchanged.
+**Edit → Settings…** provides independent searchable Menu Font and Cell Font families and sizes, Default Decimal Places (0–10, initially 2), and Default Number of Worksheets for File > New (1–20, initially 2). Font lists dynamically filter by case-insensitive partial names. OK validates and persists; Cancel or X discards edits. Menu fonts update other open windows within one second. Cell font and decimal defaults affect only newly created worksheets. Existing worksheet defaults and explicit formats remain in `.qsheet` files; older files adopt current defaults for missing fields on opening and are migrated only on explicit saving. Stored numeric values remain unchanged.
 
 
 ### Linux file opening and desktop drops
 
 `./launch.sh "relative path/Book.qsheet"` or `quick-sheet "/absolute path/Book.qsheet"`
-opens that workbook directly. With no filename, the launcher shows the startup
-screen. An explicit file that cannot be opened shows an error and leaves the
-startup screen available.
+opens that workbook directly. With no filename, the launcher opens a blank
+workbook. An explicit file that cannot be opened shows an error and leaves a
+blank workbook available.
 
 Drop one or more `.qsheet` files from GNOME Files onto an open window to open each
 in a separate process. The original workbook and its unsaved edits stay in place.
@@ -227,8 +227,7 @@ additional Python dependency is needed. Linux launchers use X11/XWayland for Tk.
 
 Packages register the document MIME type and icon and refresh the desktop/MIME
 databases without setting a default application. An existing user-selected default
-is retained. New Window opens a separate blank workbook with the configured
-worksheet count. Preferences are stored independently using atomic writes.
+is retained. New Window opens a separate blank workbook with one worksheet. Preferences are stored independently using atomic writes.
 
 
 ### New Window and Windows integration

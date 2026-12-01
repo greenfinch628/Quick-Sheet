@@ -85,22 +85,6 @@ class Store:
             atomic_json(self.preferences, prefs)
         return prefs
 
-    def recent(self, path=None, clear=False):
-        with state_lock(self.preferences):
-            prefs = self.prefs()
-            history = [] if clear else prefs.get('recent', [])
-            if path: history = [str(Path(path).resolve())] + history
-            unique = {}
-            for entry in history:
-                if isinstance(entry, str) and entry:
-                    resolved = os.path.abspath(entry)
-                    unique.setdefault(os.path.normcase(resolved), resolved)
-            history = list(unique.values())[:30]
-            if history != prefs.get('recent', []):
-                prefs['recent'] = history
-                atomic_json(self.preferences, prefs)
-        return history
-
     @staticmethod
     def alive(pid):
         expected = pid.get('token') if isinstance(pid,dict) else None

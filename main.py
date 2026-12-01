@@ -67,12 +67,9 @@ class App(tk.Tk):
         self.undo_stack = []
         self.redo_stack = []
         self.sheet = self.new_sheet()
-        self.worksheets = [dict(name=f'Sheet{i+1}', sheet=self.sheet if i == 0 else self.new_sheet(), view={})
-                           for i in range(self.default_worksheets)]
+        self.worksheets[0]['sheet'] = self.sheet
         self.internal_clipboard = None
         self.search_text = ''
-        self.startup = None
-        self.recent_files = []
         self.table_var = tk.BooleanVar()
         typography = ttk.Frame(self, padding=(10, 2, 10, 4))
         typography.pack(fill='x')
@@ -241,78 +238,16 @@ class App(tk.Tk):
         self.select(0,0)
         self._preferences_timer = self.after(1000, self.poll_preferences)
         self.enable_file_drops()
-        self.update_recent_menu()
-        if filename is not None or not new_window:
-            self.show_startup()
+        self.refresh_title()
+        self.canvas.focus_set()
         if filename is not None:
             self.after_idle(lambda: self.open_path(str(Path(filename).resolve())))
         self._clock_timer = self.after(30000,self.recalculate_clock)
         self.deiconify()
 
     def workbook_shortcut(self, command):
-        if self.startup is None or command in (self.new, self.open):
-            command()
+        command()
         return 'break'
-
-    def show_startup(self):
-        self.workbook_layout = [(widget, widget.pack_info()) for widget in self.pack_slaves()]
-        for widget, _ in self.workbook_layout:
-            widget.pack_forget()
-        self.startup = ttk.Frame(self, padding=28)
-        self.startup.pack(fill='both', expand=True)
-        ttk.Button(self.startup, text='New Sheet', command=self.new).pack(anchor='w', pady=(0, 20))
-        ttk.Label(self.startup, text='Recent Files').pack(anchor='w', pady=(0, 6))
-        listing = ttk.Frame(self.startup)
-        listing.pack(fill='both', expand=True)
-        self.startup_recent = tk.Listbox(listing, exportselection=False)
-        scroll = ttk.Scrollbar(listing, command=self.startup_recent.yview)
-        self.startup_recent.configure(yscrollcommand=scroll.set)
-        scroll.pack(side='right', fill='y')
-        self.startup_recent.pack(side='left', fill='both', expand=True)
-        self.startup_recent.bind('<Double-Button-1>', self.open_startup_recent)
-        self.startup_recent.bind('<Return>', self.open_startup_recent)
-        self.startup_open = ttk.Button(self.startup, text='Open Selected', command=self.open_startup_recent)
-        self.startup_open.pack(anchor='w', pady=(10, 0))
-        self.update_startup_recent()
-        self.set_workbook_menu_state('disabled')
-        self.startup_recent.focus_set()
-        self.title(APP_NAME)
-
-    def update_startup_recent(self):
-        if self.startup is None:
-            return
-        self.startup_paths = self.recent_files[:self.recent_limit]
-        self.startup_recent.delete(0, 'end')
-        for path in self.startup_paths:
-            self.startup_recent.insert('end', path)
-        if self.startup_paths:
-            self.startup_recent.selection_set(0)
-        else:
-            self.startup_recent.insert('end', 'No recent files')
-        self.startup_open.configure(state='normal' if self.startup_paths else 'disabled')
-
-    def open_startup_recent(self, event=None):
-        selected = self.startup_recent.curselection()
-        if selected and self.startup_paths:
-            self.open_path(self.startup_paths[selected[0]])
-        return 'break'
-
-    def dismiss_startup(self):
-        if self.startup is None:
-            return
-        self.startup.destroy()
-        self.startup = None
-        for widget, options in self.workbook_layout:
-            widget.pack_configure(**{'in_' if key == 'in' else key: value
-                                    for key, value in options.items()})
-        self.set_workbook_menu_state('normal')
-        self.canvas.focus_set()
-
-    def set_workbook_menu_state(self, state):
-        for label in ('Edit', 'Search', 'Format', 'Data', 'Tools', 'Worksheets'):
-            self.menubar.entryconfigure(label, state=state)
-        for label in ('Save', 'Save As…'):
-            self.file_menu.entryconfigure(label, state=state)
 
     VIEW_FIELDS = ('active', 'anchor', 'top', 'left', '_keyboard_end',
                    'undo_stack', 'redo_stack')
@@ -485,7 +420,7 @@ class App(tk.Tk):
         groups = [
             ('File', [('New', self.new, 'Ctrl+N'), ('Open…', self.open, 'Ctrl+O'),
                       ('Save', self.save, 'Ctrl+S'), ('Save As…', lambda: self.save(True), 'Ctrl+Shift+S'),
-                      None]),
+                      None, ('Exit', self.close, '')]),
             ('Edit', [('Undo', self.undo, 'Ctrl+Z'), ('Redo', self.redo, 'Ctrl+Y'), None,
                       ('Cut', lambda: self.clipboard_action('cut'), 'Ctrl+X'),
                       ('Copy', lambda: self.clipboard_action('copy'), 'Ctrl+C'),
@@ -510,8 +445,6 @@ class App(tk.Tk):
                 else: menu.add_command(label=item[0], command=item[1], accelerator=item[2])
             if title == 'File':
                 self.file_menu = menu
-                self.recent_start = menu.index('end')
-                menu.configure(postcommand=self.update_recent_menu)
             if title == 'Edit':
                 menu.add_separator()
                 menu.add_command(label='Settings…', command=self.settings)
@@ -1533,10 +1466,9 @@ class App(tk.Tk):
                              ('cell_font',base.cell_font), ('cell_size',base.cell_size)]:
             setattr(self, key if key.startswith('ui_') else 'default_'+key, prefs.get(key,default))
         for key, default, minimum, maximum in [('default_decimal_places',2,0,10),
-                                              ('recent_limit',10,0,30), ('default_worksheets',2,1,20)]:
+                                              ('default_worksheets',2,1,20)]:
             value = prefs.get(key,default)
             setattr(self,key,value if type(value) is int and minimum <= value <= maximum else default)
-        self.recent_files = prefs.get('recent',[])
         self._preferences_seen = prefs
 
     def poll_preferences(self):
@@ -1544,7 +1476,6 @@ class App(tk.Tk):
             if self.store.prefs() != self._preferences_seen:
                 self.read_preferences()
                 self.apply_fonts()
-                self.update_recent_menu()
         except (OSError, ValueError): pass
         self._preferences_timer = self.after(1000, self.poll_preferences)
 
@@ -1574,7 +1505,6 @@ class App(tk.Tk):
             variables[key+'_font'], variables[key+'_size'] = name, number
         for row,(label,key,low,high) in enumerate([
                 ('Default Decimal Places','default_decimal_places',0,10),
-                ('Default Number of Recent Files','recent_limit',0,30),
                 ('Default Number of Worksheets','default_worksheets',1,20)],2):
             ttk.Label(win,text=label).grid(row=row,column=0,padx=12,pady=10,sticky='w')
             value = variables[key] = tk.StringVar(value=str(getattr(self,key)))
@@ -1588,19 +1518,18 @@ class App(tk.Tk):
                         changes[key] = canonical[value.get().casefold()]
                     else:
                         number = int(value.get())
-                        low,high = (8,36) if key.endswith('_size') else {'default_decimal_places':(0,10),'recent_limit':(0,30),'default_worksheets':(1,20)}[key]
+                        low,high = (8,36) if key.endswith('_size') else {'default_decimal_places':(0,10),'default_worksheets':(1,20)}[key]
                         if not low <= number <= high: raise ValueError(f'Enter a whole number from {low} through {high}.')
                         changes[key] = number
                 self.store.change_preferences(changes)
                 self.read_preferences()
                 self.apply_fonts()
-                self.update_recent_menu()
             except (ValueError, OSError) as error:
                 self.dialogs.showerror('Could not save settings',str(error))
                 return
             win.destroy()
         buttons = ttk.Frame(win)
-        buttons.grid(row=5,column=0,columnspan=3,sticky='e',padx=12,pady=12)
+        buttons.grid(row=4,column=0,columnspan=3,sticky='e',padx=12,pady=12)
         ttk.Button(buttons,text='OK',command=apply).pack(side='left',padx=5)
         ttk.Button(buttons,text='Cancel',command=win.destroy).pack(side='left')
         win.protocol('WM_DELETE_WINDOW',win.destroy)
@@ -1611,8 +1540,6 @@ class App(tk.Tk):
     fonts = settings
 
     def may_discard(self):
-        if self.startup is not None:
-            return True
         self.dismiss_color_palette()
         self.settle_worksheet()
         if not self.dirty:
@@ -1631,7 +1558,6 @@ class App(tk.Tk):
             self.rebuild_tabs()
 
     def load(self,sheet,path):
-        self.dismiss_startup()
         self.sheet,self.path,self.dirty=sheet,path,False
         self.worksheets=[dict(name="Sheet1",sheet=sheet,view={})]
         self.sheet_index=0
@@ -1643,36 +1569,6 @@ class App(tk.Tk):
         self.apply_fonts()
         self.select(0,0)
         self.title((path or 'Untitled')+' — Quick-Sheet')
-
-    def update_recent_menu(self):
-        self.recent_files = self.store.recent()
-        if self.startup is not None and self.startup_paths != self.recent_files[:self.recent_limit]:
-            self.update_startup_recent()
-        self.file_menu.delete(self.recent_start,'end')
-        visible = self.recent_files[:self.recent_limit]
-        if visible:
-            self.file_menu.add_separator()
-            names = [Path(p).name for p in visible]
-            for index,path in enumerate(visible,1):
-                label = Path(path).name
-                if names.count(label)>1: label += ' — '+str(Path(path).parent)
-                self.file_menu.add_command(label=f'{index}. {label}',command=lambda p=path:self.open_path(p))
-        self.file_menu.add_separator()
-        self.file_menu.add_command(label='Clear Recent Files',command=self.clear_recent_files,
-                                   state='normal' if self.recent_files else 'disabled')
-        self.file_menu.add_separator()
-        self.file_menu.add_command(label='Exit',command=self.close)
-
-    def clear_recent_files(self):
-        self.store.recent(clear=True)
-        self.update_recent_menu()
-
-    def remember_file(self,path):
-        try:
-            self.store.recent(path)
-            self.update_recent_menu()
-        except (OSError, ValueError) as error:
-            self.dialogs.showerror('Could not update Recent Files', str(error))
 
     def enable_file_drops(self):
         """Use the small native Tcl extension; no Python DnD wrapper required."""
@@ -1730,13 +1626,11 @@ class App(tk.Tk):
         try:
             if Path(path).suffix.lower()=='.qsheet':
                 self.load_workbook(read_workbook(path),str(path))
-                self.remember_file(path)
                 return
             sheet=read_sheet(path)
             native=Path(path).suffix.lower()=='.mini'
             self.load(sheet,str(path) if native else None)
             if not native: self.changed()
-            self.remember_file(path)
             if Path(path).suffix.lower()=='.xlsx':
                 self.dialogs.showinfo('Excel import','Imported the active worksheet. Quick-Sheet preserves supported cell data and styles. Save as a new file; other sheets, charts, and unsupported Excel features are not imported.')
         except Exception as error:
@@ -1761,7 +1655,6 @@ class App(tk.Tk):
             if not self.dialogs.askyesno('Active worksheet only', 'This format exports only the active worksheet. Use .qsheet to save the complete workbook. Continue exporting?'): return False
             try:
                 write_sheet(self.sheet,path)
-                self.remember_file(path)
                 return False  # Export does not satisfy saving the complete workbook.
             except Exception as error:
                 self.dialogs.showerror('Could not export worksheet',str(error))
@@ -1772,7 +1665,6 @@ class App(tk.Tk):
             if ext=='.qsheet': write_workbook(self.workbook_data(),path)
             else: write_sheet(self.sheet,path)
             self.path,self.dirty=str(path),False
-            self.remember_file(path)
             self.title(str(path)+' — Quick-Sheet')
             return True
         except Exception as error:

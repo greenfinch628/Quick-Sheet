@@ -1,5 +1,9 @@
 # Release history
 
+## 1.5.2 - 2026-12-01
+
+- Remove Recent Files. Launch without a file to open a blank, untitled workbook with one worksheet.
+
 ## 1.5.1 — 2026-12-01
 
 - Ship the accepted Windows 1.5.1 installer, Fedora 44 RPM, and Ubuntu 26.04 DEB with SHA-256 checksums. Application and packaging source is unchanged from the Windows- and Fedora-accepted commit `4da7474`.

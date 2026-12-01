@@ -34,7 +34,7 @@ class SettingsSessions(unittest.TestCase):
 
     def test_defaults_belong_to_worksheets_and_roundtrip(self):
         a = self.app()
-        self.assertEqual(len(a.worksheets),2)
+        self.assertEqual(len(a.worksheets),1)
         a.sheet.set(0,0,'12.345')
         a.sheet.styles['A2'] = {'decimals':0,'bold':True}
         a.store.change_preferences(dict(default_decimal_places=4,cell_font='Courier',cell_size=15,default_worksheets=3))
@@ -54,32 +54,10 @@ class SettingsSessions(unittest.TestCase):
         self.assertEqual(len(a.worksheets),3)
         self.assertEqual(a.sheet.cell_size,15)
 
-    def test_recent_limit_clear_and_missing(self):
-        a=self.app()
-        for i in range(12):
-            path=self.root/f'{i}.qsheet'; path.touch(); a.remember_file(path)
-        a.remember_file(path)
-        self.assertEqual(len(a.recent_files),12)
-        labels=lambda:[a.file_menu.entrycget(i,'label') for i in range(a.file_menu.index('end')+1)
-                       if a.file_menu.type(i)=='command']
-        self.assertEqual(sum('.qsheet' in x for x in labels()),10)
-        a.store.change_preferences({'recent_limit':0}); a.read_preferences(); a.update_recent_menu()
-        self.assertFalse(any('.qsheet' in x for x in labels()))
-        self.assertEqual(len(a.recent_files),12)
-        a.store.snapshot('existing', {'dirty': True}, closed=True)
-        before = (a.store.recovery / 'existing.json').read_bytes()
-        a.clear_recent_files()
-        self.assertEqual(a.store.prefs()['recent'],[])
-        self.assertEqual(a.recent_limit,0)
-        self.assertEqual(list((self.root/'recovery').glob('*.json'))[0].read_bytes(),before)
-        a.remember_file(path); path.unlink(); a.update_recent_menu()
-        self.assertEqual(a.recent_files,[str(path)])
-
     def test_legacy_migration_missing_defaults_explicit_launch(self):
         atomic_json(self.path, {'default_decimal_places':5,'recent':[], 'custom':'keep',
                               'dirty':True,'sheet':{'cells':{'A1':'legacy'},'cell_font':'Courier','cell_size':13}})
         a=self.app(new_window=False)
-        self.assertIsNotNone(a.startup)
         self.assertEqual(a.sheet.raw(0,0),'')
         self.assertEqual(a.sheet.default_decimal_places,5)
         self.assertEqual(a.default_cell_size,13)
@@ -143,7 +121,7 @@ class SettingsSessions(unittest.TestCase):
             ok=next(w for w in controls if isinstance(w,ttk.Button) and w.cget('text')=='OK')
             with patch.object(a.dialogs,'showerror') as error: ok.invoke(); error.assert_called_once()
             boxes[0].set(all_fonts[0]); boxes[1].set(all_fonts[-1])
-            for spin,value in zip(spins,[12,14,3,7,4]): spin.set(value)
+            for spin,value in zip(spins,[12,14,3,4]): spin.set(value)
             ok.invoke()
         with patch('dialogs.CenteredWindow.show',lambda self:None):
             a.settings()
