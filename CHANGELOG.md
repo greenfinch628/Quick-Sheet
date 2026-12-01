@@ -4,6 +4,7 @@
 
 - Launch without a file to open a blank, untitled workbook with one worksheet.
 - Open previously opened workbooks from File > Recent Files, newest first. Clear Recents clears the history, and Settings controls the menu limit, which defaults to 10.
+- Ship the corrected Windows installer, Fedora 44 and 45 RPMs at package revision 2, and the Ubuntu 26.04 DEB at revision 2 with SHA-256 checksums. The binary builds use source commit `7585fd6`. Scopuli serves the signed Fedora RPMs.
 
 ## 1.5.1 — 2026-12-01
 
