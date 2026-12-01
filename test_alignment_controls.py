@@ -37,5 +37,8 @@ class FormattingControlsTests(unittest.TestCase):
         self.assertEqual(len(dropdowns),2)
         needed=max(font.nametofont('TkTextFont',root=a).measure(name) for name in families)
         for dropdown in dropdowns:
-            self.assertGreater(dropdown.winfo_width()-25,needed)
+            dropdown._show()
+            a.update()
+            self.assertGreater(dropdown.matches.winfo_width(),needed)
+            dropdown._hide()
         self.assertGreaterEqual(win.winfo_width(),win.winfo_reqwidth()-30)

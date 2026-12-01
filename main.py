@@ -252,10 +252,13 @@ class App(tk.Tk):
         if filename is not None:
             self.after_idle(lambda: self.open_path(str(Path(filename).resolve())))
         self.update_recent_menu()
-        self.after(30000,self.recalculate_clock)
+        self._clock_timer = self.after(30000,self.recalculate_clock)
         self.deiconify()
         self.update_idletasks()
-        if self._restored_geometry and not self._restored_maximized:
+        if self._restored_maximized and sys.platform == 'win32':
+            # Deiconifying a withdrawn Windows Tk window clears its zoomed state.
+            self.state('zoomed')
+        elif self._restored_geometry and not self._restored_maximized:
             self.geometry(self._restored_geometry)
 
     VIEW_FIELDS = ('active', 'anchor', 'top', 'left', '_keyboard_end',
@@ -421,7 +424,7 @@ class App(tk.Tk):
 
     def recalculate_clock(self):
         self.draw()
-        self.after(30000,self.recalculate_clock)
+        self._clock_timer = self.after(30000,self.recalculate_clock)
 
     def build_menus(self):
         self.menubar = tk.Menu(self)
@@ -1532,7 +1535,7 @@ class App(tk.Tk):
             self._restored_geometry = state.get('geometry')
             self._restored_maximized = bool(state.get('maximized'))
             if self._restored_geometry: self.geometry(self._restored_geometry)
-            if self._restored_maximized:
+            if self._restored_maximized and sys.platform != 'win32':
                 try: self.state('zoomed')
                 except tk.TclError: self.attributes('-zoomed',True)
             self.refresh_selection()
@@ -1777,6 +1780,8 @@ class App(tk.Tk):
         self.dismiss_color_palette()
         if hasattr(self, '_preferences_timer'):
             self.after_cancel(self._preferences_timer)
+        if hasattr(self, '_clock_timer'):
+            self.after_cancel(self._clock_timer)
         super().destroy()
 
     def close(self):

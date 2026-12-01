@@ -1,5 +1,6 @@
 """Focused 1.5 acceptance checks using isolated settings and recovery."""
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -83,6 +84,15 @@ class SettingsSessions(unittest.TestCase):
         self.assertEqual(restored.store.available(),[])
         restored.close(); other.close()
         self.assertEqual(len(list((self.root/'recovery').glob('*.json'))),2)
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows window activation semantics')
+    def test_restores_maximized_window(self):
+        app = self.app()
+        app.state('zoomed')
+        app.update()
+        app.close()
+        restored = self.app()
+        self.assertEqual(restored.state(), 'zoomed')
 
     def test_recent_limit_clear_and_missing(self):
         a=self.app()

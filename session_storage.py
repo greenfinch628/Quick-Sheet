@@ -90,8 +90,12 @@ class Store:
             prefs = self.prefs()
             history = [] if clear else prefs.get('recent', [])
             if path: history = [str(Path(path).resolve())] + history
-            history = list(dict.fromkeys(os.path.normcase(str(Path(x).resolve())) for x in history
-                                         if isinstance(x,str) and Path(x).is_file()))[:30]
+            unique = {}
+            for entry in history:
+                if isinstance(entry, str) and Path(entry).is_file():
+                    resolved = str(Path(entry).resolve())
+                    unique.setdefault(os.path.normcase(resolved), resolved)
+            history = list(unique.values())[:30]
             prefs['recent'] = history
             atomic_json(self.preferences, prefs)
         return history

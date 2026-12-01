@@ -154,7 +154,7 @@ class CellTypographyTests(unittest.TestCase):
         a.apply_style(font_family=family,font_size=24,bold=True,italic=True,underline=True,
                       foreground='#123456',background='#abcdef')
         a.edit()
-        actual=font.Font(root=a,name=a.editor.cget('font'),exists=True)
+        actual=font.Font(root=a,name=str(a.editor.cget('font')),exists=True)
         self.assertEqual(actual.cget('size'),24)
         self.assertEqual(actual.cget('underline'),1)
         a.finish_edit()

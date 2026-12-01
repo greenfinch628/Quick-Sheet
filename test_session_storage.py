@@ -14,12 +14,12 @@ def writer(path, index):
         store.snapshot(f'window-{index}',{'dirty':True,'sheet':{'cells':{'A1':str(index)}}},closed=True)
 
 
-def claimant(path, queue):
+def claimant(path, queue, release):
     store=Store(path)
     queue.put(bool(store.claim('window-0')))
     # Keep the owner alive until all claimants have made their attempt.
-    import time
-    time.sleep(1)
+    if not release.wait(20):
+        raise TimeoutError('Claimants did not finish')
 
 
 class SessionStorageTests(unittest.TestCase):
@@ -39,9 +39,19 @@ class SessionStorageTests(unittest.TestCase):
             self.assertTrue(all(store.prefs()[f'preference-{i}']==2 for i in range(4)))
             self.assertEqual(len(store.available()),4)
             queue=context.Queue()
-            processes=[context.Process(target=claimant,args=(path,queue)) for i in range(3)]
+            release = context.Event()
+            processes=[context.Process(target=claimant,args=(path,queue,release)) for i in range(3)]
             for process in processes: process.start()
-            self.assertEqual(sum(queue.get(timeout=10) for i in processes),1)
-            for process in processes: process.join(10); self.assertEqual(process.exitcode,0)
+            try:
+                claims = sum(queue.get(timeout=20) for process in processes)
+            finally:
+                release.set()
+                for process in processes:
+                    process.join(10)
+                    if process.is_alive():
+                        process.terminate()
+                        process.join()
+            self.assertEqual(claims,1)
+            for process in processes: self.assertEqual(process.exitcode,0)
             self.assertEqual(len(store.available()),4)  # Crashed/dead owners are recoverable.
             self.assertEqual(list(Path(folder).rglob('*.tmp')),[])

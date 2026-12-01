@@ -1,7 +1,7 @@
 """Owned, centered dialogs. Use this service for new application dialogs too."""
 import sys
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog, colorchooser
+from tkinter import ttk, messagebox, filedialog, colorchooser, font
 from contextlib import contextmanager
 
 
@@ -326,10 +326,14 @@ class SearchableFontSelector(ttk.Combobox):
         self.matches.configure(height=rows)
         self.popup.update_idletasks()
         height = self.popup.winfo_reqheight()
-        x = min(self.winfo_rootx(),max(0,self.winfo_screenwidth()-self.winfo_width()))
+        list_font = font.nametofont('TkTextFont', root=self)
+        widest = max((list_font.measure(value) for value in values), default=0)
+        width = max(self.winfo_width(), widest + self.popup.winfo_reqwidth() - self.matches.winfo_reqwidth() + 8)
+        width = min(width, self.winfo_screenwidth())
+        x = min(self.winfo_rootx(),max(0,self.winfo_screenwidth()-width))
         y = self.winfo_rooty()+self.winfo_height()
         if y+height > self.winfo_screenheight(): y = max(0,self.winfo_rooty()-height)
-        self.popup.geometry(f'{self.winfo_width()}x{height}+{max(0,x)}+{y}')
+        self.popup.geometry(f'{width}x{height}+{max(0,x)}+{y}')
 
     def _point(self, event):
         self.matches.selection_clear(0,'end')
