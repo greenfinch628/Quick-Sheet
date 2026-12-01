@@ -1,5 +1,10 @@
 # Quick-Sheet 1.5 development acceptance and Nauvoo handoff
 
+**Latest status:** The user accepted the final Linux behavior after the color
+preview/Apply follow-up. Continue Windows completion using `WINDOWS-HANDOFF.md`;
+earlier acceptance-pending notes below are historical. Release artifacts have not
+been built or published.
+
 Status: Fedora acceptance checkpoint; VERSION remains 1.4.0. No release RPM,
 release tag, installer, or package publication is authorized until user approval.
 Base: master 05d87ab. Development branch: codex/settings-session-persistence.
