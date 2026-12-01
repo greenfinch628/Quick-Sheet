@@ -1147,8 +1147,17 @@ class App(tk.Tk):
     def cell_color(self, key):
         self.finish_edit()
         current = self.sheet.style(*self.active).get(key,'#192c3b' if key=='foreground' else '#ffffff')
-        picked = self.dialogs.askcolor(current)[1]
-        if picked: self.apply_style(**{key:picked})
+        previous = getattr(self,'color_palette',None)
+        if previous is not None and previous.winfo_exists(): previous.destroy()
+        def choose(color, custom):
+            if custom:
+                history = self.store.prefs().get('custom_colors',[])
+                try: self.store.change_preferences({'custom_colors':list(dict.fromkeys([color]+history))[:6]})
+                except OSError as error: self.dialogs.showerror('Could not remember custom color',str(error))
+            self.apply_style(**{key:color})
+        anchor = self.text_color_button if key=='foreground' else self.fill_color_button
+        self.color_palette = self.dialogs.color_palette(anchor,'Text color' if key=='foreground' else 'Fill color',
+                                                       current,self.store.prefs().get('custom_colors',[]),choose)
 
     def apply_style(self, **changes):
         self.finish_edit()

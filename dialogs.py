@@ -39,6 +39,9 @@ class Dialogs:
 
     def window(self,title): return CenteredWindow(self.owner,title)
 
+    def color_palette(self, anchor, title, current, custom_colors, command):
+        return ColorPalette(self.owner,anchor,title,current,custom_colors,self.askcolor,command)
+
     def _mapped_native(self,event):
         if self._mapped is None: return
         path=str(event.widget)
@@ -410,3 +413,128 @@ class Tooltip:
         if self.window is not None:
             self.window.destroy()
             self.window = None
+
+
+class ColorPalette(tk.Toplevel):
+    """Shared text/fill palette with shade columns and a native custom picker."""
+    COLORS = (
+        ('#cbe1f7','#98c2ee','#65a4e5','#3286dc','#1268c6','#1058a5'),
+        ('#c6f7d5','#91edaf','#58df89','#29cc69','#21b25f','#209a62'),
+        ('#fffab0','#fcf16d','#f9e339','#f4cf13','#eebc05','#e3a500'),
+        ('#ffdfb2','#ffc779','#ffad45','#ff9020','#f87604','#df6400'),
+        ('#ffb2ac','#ff8177','#fc514c','#ee282c','#d91c27','#b51b2b'),
+        ('#edc2ed','#df9bdf','#ce72d3','#b74abd','#9433a4','#6d368a'),
+        ('#ead7c6','#d2b497','#bd9069','#a6764e','#86603e','#67472e'),
+        ('#ffffff','#fafafa','#f2f2f2','#e2e2e2','#c9c9c9','#a4a4a4'),
+        ('#b9b9bd','#858589','#57575c','#39393e','#202024','#000000'))
+    CELL_W, CELL_H, GAP, PAD = 38, 28, 4, 12
+
+    def __init__(self, owner, anchor, title, current, custom_colors, choose_custom, command):
+        super().__init__(owner)
+        self.withdraw()
+        self.overrideredirect(True)
+        self.transient(owner)
+        self.current, self.command, self.choose_custom = current.lower(), command, choose_custom
+        self.custom_colors = list(dict.fromkeys([current]+custom_colors))[:6]
+        self.colors = [self.COLORS[c][r] for r in range(6) for c in range(9)]
+        self.index = self.colors.index(self.current) if self.current in self.colors else 0
+        frame = ttk.Frame(self,relief='solid',borderwidth=1,padding=0)
+        frame.pack(fill='both',expand=True)
+        ttk.Label(frame,text=title,padding=(12,8)).pack(anchor='w')
+        width = self.PAD*2+9*(self.CELL_W+self.GAP)-self.GAP
+        self.canvas = tk.Canvas(frame,width=width,height=6*self.CELL_H+2,
+                                background='#ededed',highlightthickness=0,takefocus=True)
+        self.canvas.pack()
+        self._draw()
+        custom = ttk.Frame(frame,padding=(12,8,12,12))
+        custom.pack(fill='x')
+        ttk.Label(custom,text='Custom').pack(anchor='w',pady=(0,5))
+        row = ttk.Frame(custom); row.pack(anchor='w')
+        ttk.Button(row,text='+',width=3,command=self.custom).pack(side='left',padx=(0,8))
+        for color in self.custom_colors:
+            tile = tk.Canvas(row,width=28,height=24,highlightthickness=1,
+                             highlightbackground='#737373',background=color,takefocus=True)
+            tile.pack(side='left',padx=3)
+            if color.lower()==self.current:
+                red,green,blue = (int(color[i:i+2],16) for i in (1,3,5))
+                ink = '#111111' if red*.299+green*.587+blue*.114>145 else '#ffffff'
+                tile.create_line(7,12,11,16,21,6,fill=ink,width=2)
+            Tooltip(tile,color)
+            tile.bind('<Button-1>',lambda e,c=color:self.choose(c))
+            tile.bind('<Return>',lambda e,c=color:self.choose(c))
+            tile.bind('<space>',lambda e,c=color:self.choose(c))
+        self.canvas.bind('<Motion>',self.hover)
+        self.canvas.bind('<Button-1>',self.click)
+        for key,step in [('Left',-1),('Right',1),('Up',-9),('Down',9)]:
+            self.canvas.bind('<'+key+'>',lambda e,s=step:self.move(s))
+        self.canvas.bind('<Return>',lambda e:self.choose(self.colors[self.index]))
+        self.canvas.bind('<space>',lambda e:self.choose(self.colors[self.index]))
+        self.bind('<Escape>',lambda e:self.destroy())
+        self.bind('<ButtonPress-1>',self.outside,add='+')
+        self.update_idletasks()
+        x = max(0,min(anchor.winfo_rootx(),self.winfo_screenwidth()-self.winfo_reqwidth()))
+        y = anchor.winfo_rooty()+anchor.winfo_height()
+        if y+self.winfo_reqheight()>self.winfo_screenheight():
+            y = max(0,anchor.winfo_rooty()-self.winfo_reqheight())
+        self.geometry(f'+{x}+{y}')
+        self.deiconify()
+        self.lift()
+        self.grab_set()
+        self.canvas.focus_force()
+
+    def _draw(self):
+        self.canvas.delete('all')
+        for index,color in enumerate(self.colors):
+            row,col = divmod(index,9)
+            x = self.PAD+col*(self.CELL_W+self.GAP); y = row*self.CELL_H
+            right,bottom = x+self.CELL_W,y+self.CELL_H
+            top_radius,bottom_radius = (10 if row==0 else 0),(10 if row==5 else 0)
+            points = [x+top_radius,y,right-top_radius,y,right,y,right,y+top_radius,
+                      right,bottom-bottom_radius,right,bottom,right-bottom_radius,bottom,
+                      x+bottom_radius,bottom,x,bottom,x,bottom-bottom_radius,x,y+top_radius,x,y]
+            self.canvas.create_polygon(points,smooth=True,splinesteps=12,fill=color,
+                                       outline='#ededed',width=1)
+            if color==self.current:
+                red,green,blue = (int(color[i:i+2],16) for i in (1,3,5))
+                ink = '#111111' if red*.299+green*.587+blue*.114>145 else '#ffffff'
+                self.canvas.create_line(x+13,y+14,x+17,y+18,x+25,y+9,fill=ink,width=2)
+            if index==self.index:
+                self.canvas.create_rectangle(x+1,y+1,right-1,bottom-1,outline='#222222',width=2)
+
+    def point(self, event):
+        col = (event.x-self.PAD)//(self.CELL_W+self.GAP)
+        row = event.y//self.CELL_H
+        if 0<=col<9 and 0<=row<6 and (event.x-self.PAD)%(self.CELL_W+self.GAP)<self.CELL_W:
+            return row*9+col
+
+    def hover(self, event):
+        index = self.point(event)
+        if index is not None and index!=self.index:
+            self.index = index
+            self._draw()
+
+    def click(self, event):
+        index = self.point(event)
+        if index is not None:
+            self.choose(self.colors[index])
+            return 'break'
+
+    def move(self, step):
+        self.index = max(0,min(len(self.colors)-1,self.index+step))
+        self._draw()
+        return 'break'
+
+    def choose(self, color):
+        self.destroy()
+        self.command(color,False)
+
+    def custom(self):
+        self.destroy()  # Release the palette grab before opening the native picker.
+        color = self.choose_custom(self.current)[1]
+        if color: self.command(color,True)
+
+    def outside(self, event):
+        if not (self.winfo_rootx()<=event.x_root<self.winfo_rootx()+self.winfo_width()
+                and self.winfo_rooty()<=event.y_root<self.winfo_rooty()+self.winfo_height()):
+            self.destroy()
+            return 'break'

@@ -63,10 +63,15 @@ class CellTypographyTests(unittest.TestCase):
     def test_colors_cancel_and_invalid_fonts(self):
         a=self.app; a.select(1,1)
         for key,button in [('foreground',a.text_color_button),('background',a.fill_color_button)]:
-            with patch.object(a.dialogs,'askcolor',return_value=((12,34,56),'#0c2238')): button.invoke()
+            with patch.object(a.dialogs,'askcolor',return_value=((12,34,56),'#0c2238')):
+                button.invoke()
+                a.color_palette.custom()
             self.assertEqual(a.sheet.style(1,1)[key],'#0c2238')
         before=json.dumps(a.sheet.dump(),sort_keys=True); count=len(a.undo_stack)
-        with patch.object(a.dialogs,'askcolor',return_value=(None,None)): a.fill_color_button.invoke()
+        with patch.object(a.dialogs,'askcolor',return_value=(None,None)):
+            a.fill_color_button.invoke()
+            a.color_palette.custom()
+        self.assertEqual(a.store.prefs()['custom_colors'],['#0c2238'])
         for size in ('0','201','abc','12.5'):
             a.selection_size.set(size)
             with patch.object(a.dialogs,'showerror') as error: a.apply_cell_size(); error.assert_called_once()
@@ -74,6 +79,33 @@ class CellTypographyTests(unittest.TestCase):
         with patch.object(a.dialogs,'showerror') as error: a.apply_cell_font(); error.assert_called_once()
         self.assertEqual(json.dumps(a.sheet.dump(),sort_keys=True),before)
         self.assertEqual(len(a.undo_stack),count)
+
+    def test_shade_palette_click_keyboard_and_cancel(self):
+        from types import SimpleNamespace
+        a=self.app
+        a.select(0,0); a.select(1,1,extend=True)
+        a.text_color_button.invoke(); a.update()
+        palette=a.color_palette
+        color=palette.COLORS[4][2]
+        palette.canvas.event_generate('<Button-1>',x=palette.PAD+4*(palette.CELL_W+palette.GAP)+10,
+                                      y=2*palette.CELL_H+10)
+        a.update()
+        self.assertTrue(all(a.sheet.style(r,c)['foreground']==color for r in range(2) for c in range(2)))
+        self.assertNotIn('foreground',a.sheet.style(0,2))
+        a.undo(); self.assertNotIn('foreground',a.sheet.style(0,0))
+        a.fill_color_button.invoke(); a.update()
+        palette=a.color_palette
+        palette.canvas.event_generate('<Right>'); a.update()
+        expected=palette.colors[palette.index]
+        palette.canvas.event_generate('<Return>'); a.update()
+        self.assertEqual(a.sheet.style(0,0)['background'],expected)
+        before=json.dumps(a.sheet.dump(),sort_keys=True)
+        a.text_color_button.invoke(); a.update()
+        a.color_palette.canvas.event_generate('<Escape>'); a.update()
+        self.assertFalse(a.color_palette.winfo_exists())
+        a.fill_color_button.invoke(); a.update()
+        a.color_palette.outside(SimpleNamespace(x_root=-1,y_root=-1))
+        self.assertEqual(json.dumps(a.sheet.dump(),sort_keys=True),before)
 
     def test_editor_native_excel_and_recovery_roundtrip(self):
         a=self.app; family=a.font_families[0]

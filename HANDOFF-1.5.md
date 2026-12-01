@@ -96,6 +96,19 @@ Two existing color/alignment tests passed; a visual check confirmed one row
 and a required width of 1040 pixels within the normal 1100-pixel window.
 Restart the development app through its existing launcher to load the layout.
 
+## Shade palette follow-up
+
+Both toolbar color icons now open a shared 9-column, 6-shade palette styled after
+the supplied reference, including grayscale, current-color checkmarks and a Custom
+row. Custom + opens the native picker; six recent custom colors are stored in
+global preferences (custom_colors), independently of workbook/session data.
+Mouse selection and arrow keys/Enter apply only to the selected cells; Escape,
+outside clicks and cancelling the custom picker leave formatting untouched.
+Two focused palette/color validation tests passed, including custom persistence,
+selection scope and undo. The palette was visually inspected on Fedora. The
+keyboard test exposed missing popup focus, which was corrected and reverified.
+Native Windows popup/picker testing remains deferred to Nauvoo.
+
 ## Fedora acceptance
 
 The Scopuli source checkout is updated on the development branch. A per-user

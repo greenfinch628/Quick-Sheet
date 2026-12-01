@@ -2,6 +2,8 @@
 
 ## Unreleased — planned 1.5.0 (Fedora acceptance pending)
 
+- Open text/fill shade palettes from toolbar icons, with current-color checkmarks, keyboard navigation, a Custom picker and six reusable custom colors.
+
 - Consolidate formatting into one toolbar row, with alignment after fill color. Replace color labels with color-indicating text/bucket icons and hover labels.
 
 - Add selected-cell toolbar font family/size, bold, italic, underline, text color and fill color. Preserve these overrides through undo, native files, recovery and Excel import/export; keep global worksheet defaults independent.

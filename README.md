@@ -92,7 +92,7 @@ Both source and installed launchers retain the `WAYLAND_DISPLAY` workaround to u
 
 ## Formatting and grid
 
-The single-row formatting toolbar places alignment immediately after the color controls. Its A and paint-bucket icons open text/fill color pickers; swatches show the active cell’s colors, and hover labels identify each icon.
+The single-row formatting toolbar places alignment immediately after the color controls. Its A and paint-bucket icons open text/fill shade palettes with current-color checkmarks. Choose a shade directly or use Custom + for the native picker; up to six custom colors are remembered across both palettes. Arrow keys navigate, Enter selects, and Escape or an outside click cancels. Toolbar swatches show the active cell’s colors, and hover labels identify each icon.
 
 The font toolbar applies a searchable font family, size (1–200 points), bold, italic, underline, text color, or fill color to the selected cell or range. Choose a family/size from its list or type it and press Enter. These are explicit cell overrides, independent of the Settings defaults for new worksheets. Toolbar values reflect the active cell; selecting a range and applying a control changes that attribute throughout the range. Formatting supports undo/redo and native save/recovery; Excel import/export retains font overrides and underline. Larger fonts automatically expand rows without a manually set height.
 
