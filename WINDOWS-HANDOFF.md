@@ -1,3 +1,32 @@
+# Quick-Sheet 1.5.1 Windows handoff
+
+Validated on **Nauvoo** on 2026-12-01. The commit containing this entry is the
+Windows-verified source for **Scopuli**. The Windows installer is
+`windows-build/release/Quick-Sheet-Setup-1.5.1.exe` in the Nauvoo checkout.
+SHA-256 is `61f0c52278eaf53289d18a37eed742aa3f8a1b19c9c361bb3d09a8b6e71de92a`.
+
+- Built with the existing PyInstaller and Inno Setup workflow, then installed
+  in place. The installer metadata, installed version, and Help > About report
+  1.5.1.
+- Launched from the Start menu shortcut, saw the retained history, opened a
+  recent workbook, and created a New Sheet. First save wrote a disposable
+  workbook that reopened from Recent Files. Canceling the first-save filename
+  dialog left the untitled edit open.
+- Checked File > Exit and the title-bar Close button on edited workbooks.
+  Cancel kept the edit open. Save wrote the edit in test2.qsheet and closed the
+  window. Discard closed test1.qsheet and its saved contents were unchanged.
+  A saved workbook and an untouched blank workbook closed without prompting.
+- Explorer double-click opened test1.qsheet directly after closing test2.qsheet.
+  The installed New Window command (the Jump List's `--new-window` argument)
+  opened a blank workbook directly.
+- Focused Windows regressions cover unavailable recent files, save errors,
+  replacing a workbook, native file drops, and independent windows.
+
+On Scopuli, validate the same commit and provide the runnable Fedora candidate
+for acceptance before building or publishing an RPM.
+
+---
+
 # Quick-Sheet 1.5 — Windows completion on Nauvoo
 
 ## Starting point and authorization

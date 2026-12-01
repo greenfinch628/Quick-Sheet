@@ -1,5 +1,11 @@
 # Release history
 
+## 1.5.1 — 2026-12-01
+
+- Show recent files and New Sheet on standard launch. File associations open the selected workbook directly, and the New Window action starts a blank workbook.
+- Save workbook edits explicitly. Closing or replacing a modified workbook offers Save, Discard, and Cancel.
+- Preserve existing workbooks, preferences, recent-file history, and drag-and-drop opening.
+
 ## 1.5.0 — 2026-11-30
 
 - Preview text/fill colors with the palette open; Apply commits one undoable change, closes the palette and clears the selection highlight. Cancel restores original colors, and unapplied previews are excluded from saves/recovery.

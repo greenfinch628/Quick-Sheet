@@ -92,12 +92,13 @@ class Store:
             if path: history = [str(Path(path).resolve())] + history
             unique = {}
             for entry in history:
-                if isinstance(entry, str) and Path(entry).is_file():
-                    resolved = str(Path(entry).resolve())
+                if isinstance(entry, str) and entry:
+                    resolved = os.path.abspath(entry)
                     unique.setdefault(os.path.normcase(resolved), resolved)
             history = list(unique.values())[:30]
-            prefs['recent'] = history
-            atomic_json(self.preferences, prefs)
+            if history != prefs.get('recent', []):
+                prefs['recent'] = history
+                atomic_json(self.preferences, prefs)
         return history
 
     @staticmethod

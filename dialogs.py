@@ -39,6 +39,30 @@ class Dialogs:
 
     def window(self,title): return CenteredWindow(self.owner,title)
 
+    def unsaved_changes(self, name):
+        win = self.window('Unsaved changes')
+        result = 'cancel'
+
+        def choose(action):
+            nonlocal result
+            result = action
+            win.destroy()
+
+        ttk.Label(win, text=f'Save changes to {name}?', wraplength=400).pack(padx=24, pady=20)
+        buttons = ttk.Frame(win)
+        buttons.pack(padx=24, pady=(0, 20))
+        for label in ('Save', 'Discard', 'Cancel'):
+            button = ttk.Button(buttons, text=label, command=lambda action=label.lower(): choose(action))
+            button.pack(side='left', padx=4)
+        button.focus_set()
+        win.bind('<Escape>', lambda event: choose('cancel'))
+        win.bind('<Return>', lambda event: win.focus_get().invoke()
+                 if isinstance(win.focus_get(), ttk.Button) else None)
+        win.show()
+        win.grab_set()
+        self.owner.wait_window(win)
+        return result
+
     def color_palette(self, anchor, title, current, custom_colors, command, preview, cancel):
         return ColorPalette(self.owner,anchor,title,current,custom_colors,self.askcolor,command,preview,cancel)
 

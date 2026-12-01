@@ -13,7 +13,7 @@ class AppTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parent)
         self.state=Path(self.temp.name)/'session.json'
-        self.app=App(state_path=self.state)
+        self.app=App(state_path=self.state, new_window=True)
         self.app.update()
 
     def tearDown(self):
@@ -68,27 +68,18 @@ class AppTests(unittest.TestCase):
         a.undo()
         self.assertEqual(a.sheet.raw(0,0),'Apple apple')
 
-    def test_recovery_restores_unsaved_editor_and_view(self):
-        a=self.app
-        a.sheet.set(0,0,'Header')
-        a.sheet.set(1,0,'27')
-        a.sheet.table=True
-        a.sheet.filters={'0':'27.00'}
-        a.sheet.cell_size=14
-        a.select(1,0)
+    def test_close_saves_pending_editor(self):
+        a = self.app
         a.edit('28')
-        a.left=2
-        a.close()
-        self.app=App(state_path=self.state)
+        target = Path(self.temp.name) / 'editor.qsheet'
+        with patch.object(a.dialogs, 'unsaved_changes', return_value='save') as prompt, patch.object(
+                a.dialogs, 'asksaveasfilename', return_value=str(target)):
+            a.close()
+        prompt.assert_called_once_with('Untitled')
+        self.app = App(state_path=self.state, filename=str(target))
         self.app.update()
-        b=self.app
-        self.assertEqual(b.sheet.raw(1,0),'28')
-        self.assertEqual(b.sheet.filters,{'0':'27.00'})
-        self.assertEqual(b.sheet.cell_size,14)
-        self.assertEqual(b.active,(1,0))
-        self.assertEqual(b.left,2)
-        self.assertTrue(b.dirty)
-        self.assertTrue(b.undo_stack)
+        self.assertEqual(self.app.sheet.raw(0, 0), '28')
+        self.assertFalse(self.app.dirty)
 
     def test_csv_comma_import_and_menu_structure(self):
         a=self.app
@@ -133,16 +124,6 @@ class AppTests(unittest.TestCase):
         x=a.winfo_rootx()+(a.winfo_width()-dialog.winfo_width())//2
         y=a.winfo_rooty()+(a.winfo_height()-dialog.winfo_height())//2
         self.assertEqual(dialog.geometry(),f'{dialog.winfo_width()}x{dialog.winfo_height()}+{x}+{y}')
-
-    def test_window_location_restored_after_close(self):
-        a=self.app
-        a.geometry('900x600+240+160')
-        a.update()
-        geometry=a.geometry()
-        a.close()
-        self.app=App(state_path=self.state)
-        self.app.update()
-        self.assertEqual(self.app.geometry(),geometry)
 
     def test_frozen_header_arrow_opens_sort_menu(self):
         a=self.app

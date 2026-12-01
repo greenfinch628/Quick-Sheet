@@ -15,7 +15,7 @@ from session_storage import Store, atomic_json
 class SettingsSessions(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
+        self.root = Path(self.tmp.name).resolve()
         self.path = self.root/'session.json'
         self.apps = []
 
@@ -25,9 +25,9 @@ class SettingsSessions(unittest.TestCase):
             except tk.TclError: pass
         self.tmp.cleanup()
 
-    def app(self, **kw):
+    def app(self, new_window=True, **kw):
         tk._default_root = None
-        a = App(state_path=self.path, **kw)
+        a = App(state_path=self.path, new_window=new_window, **kw)
         self.apps.append(a)
         a.update()
         return a
@@ -54,46 +54,6 @@ class SettingsSessions(unittest.TestCase):
         self.assertEqual(len(a.worksheets),3)
         self.assertEqual(a.sheet.cell_size,15)
 
-    def test_close_restores_multiple_windows_without_writing_original(self):
-        a = self.app()
-        path = self.root/'saved.qsheet'
-        write_workbook(a.workbook_data(),path)
-        original = path.read_bytes()
-        a.path = str(path)
-        a.sheet.set(0,0,'=123+4'); a.dirty=True
-        a.worksheets[0]['name']='Budget'
-        a.sheet.styles['A1']={'bold':True}
-        a.select(5,2)
-        a.geometry('800x600+25+35')
-        identity=a.window_id
-        with patch.object(a.dialogs,'askyesnocancel',side_effect=AssertionError('Unexpected save prompt')):
-            a.close()
-        self.assertEqual(path.read_bytes(),original)
-        path.unlink()  # Unsaved recovery must survive a missing original.
-        b=self.app(new_window=True)
-        b.sheet.set(0,0,'second unsaved'); b.dirty=True
-        second=b.window_id
-        b.close()
-        with patch('main.subprocess.Popen') as spawn:
-            restored=self.app()
-            self.assertEqual(spawn.call_count,1)
-        other=self.app(restore_window=second if restored.window_id==identity else identity)
-        values={restored.sheet.raw(0,0), other.sheet.raw(0,0)}
-        self.assertEqual(values,{'=123+4','second unsaved'})
-        self.assertTrue(restored.dirty and other.dirty)
-        self.assertEqual(restored.store.available(),[])
-        restored.close(); other.close()
-        self.assertEqual(len(list((self.root/'recovery').glob('*.json'))),2)
-
-    @unittest.skipUnless(sys.platform == 'win32', 'Windows window activation semantics')
-    def test_restores_maximized_window(self):
-        app = self.app()
-        app.state('zoomed')
-        app.update()
-        app.close()
-        restored = self.app()
-        self.assertEqual(restored.state(), 'zoomed')
-
     def test_recent_limit_clear_and_missing(self):
         a=self.app()
         for i in range(12):
@@ -106,19 +66,21 @@ class SettingsSessions(unittest.TestCase):
         a.store.change_preferences({'recent_limit':0}); a.read_preferences(); a.update_recent_menu()
         self.assertFalse(any('.qsheet' in x for x in labels()))
         self.assertEqual(len(a.recent_files),12)
-        a.persist_session(); before=list((self.root/'recovery').glob('*.json'))[0].read_bytes()
+        a.store.snapshot('existing', {'dirty': True}, closed=True)
+        before = (a.store.recovery / 'existing.json').read_bytes()
         a.clear_recent_files()
         self.assertEqual(a.store.prefs()['recent'],[])
         self.assertEqual(a.recent_limit,0)
         self.assertEqual(list((self.root/'recovery').glob('*.json'))[0].read_bytes(),before)
         a.remember_file(path); path.unlink(); a.update_recent_menu()
-        self.assertEqual(a.recent_files,[])
+        self.assertEqual(a.recent_files,[str(path)])
 
     def test_legacy_migration_missing_defaults_explicit_launch(self):
         atomic_json(self.path, {'default_decimal_places':5,'recent':[], 'custom':'keep',
                               'dirty':True,'sheet':{'cells':{'A1':'legacy'},'cell_font':'Courier','cell_size':13}})
-        a=self.app()
-        self.assertEqual(a.sheet.raw(0,0),'legacy')
+        a=self.app(new_window=False)
+        self.assertIsNotNone(a.startup)
+        self.assertEqual(a.sheet.raw(0,0),'')
         self.assertEqual(a.sheet.default_decimal_places,5)
         self.assertEqual(a.default_cell_size,13)
         self.assertEqual(a.store.prefs()['custom'],'keep')
@@ -159,14 +121,6 @@ class SettingsSessions(unittest.TestCase):
         self.assertEqual(b.sheet.dump(),old)
         with patch('main.sys.frozen',True,create=True):
             self.assertEqual(b.launch_command(),[__import__('sys').executable])
-
-    def test_failure_keeps_window_and_snapshot(self):
-        a=self.app(); a.sheet.set(0,0,'protected'); a.dirty=True
-        with patch.object(a.store,'snapshot',side_effect=OSError('disk full')), patch.object(a.dialogs,'showerror') as error:
-            a.close()
-            error.assert_called_once()
-        self.assertTrue(a.winfo_exists())
-        self.assertEqual(a.sheet.raw(0,0),'protected')
 
     def test_settings_cancel_filter_validation_and_ok(self):
         a=self.app()

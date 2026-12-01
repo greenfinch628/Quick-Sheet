@@ -87,14 +87,14 @@ Both source and installed launchers retain the `WAYLAND_DISPLAY` workaround to u
 - Example: `=IF(A1>0,ROUND(A1*$B$1,2),0)`. Numeric aggregates ignore text and blanks. COUNTA counts nonempty values. Errors/cycles display `#ERROR`.
 - Values recalculate when displayed after edits. TODAY/NOW use local machine time and refresh the view every 30 seconds. Date functions return spreadsheet serial values; apply Date or Date/time formatting.
 - The Functions dropdown next to the formula bar lists Auto Sum, Sum, Average, Min, Max, Count, CountA, ABS, Today, and Now, in that order. Sum through CountA immediately place their formula in the active cell, automatically using consecutive nonempty cells above it in the same column. The range stops at the first blank, or at row 2 when the first row is frozen (otherwise row 1). With no cells above to use, the destination stays unchanged. ABS, Today, and Now insert an editable template; Enter applies it. IF and ROUND remain available by typing formulas. Right-click the formula bar for Cut, Copy, Paste, and Enter.
-- Auto Sum is a custom running-total mode for columns A and B. Choose it to place `=AUTOSUM(A1:A1)` in B1 and select A1, or `=AUTOSUM(A2:A2)` in B2 and select A2 when row 1 is frozen. Type each number and press Enter to continue down column A; the formula's endpoint and total update with every committed entry. Existing column A entries are included immediately. Blanks and text do not add to the total, and entries after gaps still count. Edits, pasted ranges, cuts, and deletion of trailing entries also update the total. Other columns do not extend the range. Overwriting the total stops its automatic tracking; Clear Sheet removes it. Activation and entries support undo/redo. Native `.qsheet` and legacy `.mini` files and session recovery retain live Auto Sum; XLSX exports use a standard SUM over the current range, and CSV/TSV export the current total.
+- Auto Sum is a custom running-total mode for columns A and B. Choose it to place `=AUTOSUM(A1:A1)` in B1 and select A1, or `=AUTOSUM(A2:A2)` in B2 and select A2 when row 1 is frozen. Type each number and press Enter to continue down column A; the formula's endpoint and total update with every committed entry. Existing column A entries are included immediately. Blanks and text do not add to the total, and entries after gaps still count. Edits, pasted ranges, cuts, and deletion of trailing entries also update the total. Other columns do not extend the range. Overwriting the total stops its automatic tracking; Clear Sheet removes it. Activation and entries support undo/redo. Native `.qsheet` and legacy `.mini` files retain live Auto Sum; XLSX exports use a standard SUM over the current range, and CSV/TSV export the current total.
 - Right-click a cell and choose Sum to total every cell above it in the same column, including cells above gaps. Empty cells contribute zero; text is ignored. The formula starts at row 2 when the first row is frozen, otherwise row 1, and ends immediately above the destination. It includes hidden rows and updates when source cells change. With no data rows above the destination, Sum inserts zero. Toggling Freeze First Row affects newly created sums; existing formula ranges remain unchanged and can be edited in the formula bar or replaced by choosing Sum again. The toolbar Sum button applies the same operation to the active cell.
 
 ## Formatting and grid
 
-The single-row formatting toolbar places alignment immediately after the color controls. Its A and paint-bucket icons open text/fill shade palettes with current-color checkmarks. Click a shade to preview it with the palette still open; selection highlighting is hidden so the color is visible. Apply keeps the color, closes the palette and clears the selection highlight. Cancel, Escape or an outside click restores the original colors. Use Custom + for the native picker; the chosen color returns to the open palette for preview, and is remembered only after Apply (up to six shared custom colors). Arrow keys navigate and Enter previews. Previewing does not add undo entries or alter saved/recovery state; Apply is one undoable action. Click a cell to start a new selection. Toolbar swatches show the active cell’s colors, and hover labels identify each icon.
+The single-row formatting toolbar places alignment immediately after the color controls. Its A and paint-bucket icons open text/fill shade palettes with current-color checkmarks. Click a shade to preview it with the palette still open; selection highlighting is hidden so the color is visible. Apply keeps the color, closes the palette and clears the selection highlight. Cancel, Escape or an outside click restores the original colors. Use Custom + for the native picker; the chosen color returns to the open palette for preview, and is remembered only after Apply (up to six shared custom colors). Arrow keys navigate and Enter previews. Previewing does not add undo entries or alter saved files; Apply is one undoable action. Click a cell to start a new selection. Toolbar swatches show the active cell’s colors, and hover labels identify each icon.
 
-The font toolbar applies a searchable font family, size (1–200 points), bold, italic, underline, text color, or fill color to the selected cell or range. Choose a family/size from its list or type it and press Enter. These are explicit cell overrides, independent of the Settings defaults for new worksheets. Toolbar values reflect the active cell; selecting a range and applying a control changes that attribute throughout the range. Formatting supports undo/redo and native save/recovery; Excel import/export retains font overrides and underline. Larger fonts automatically expand rows without a manually set height.
+The font toolbar applies a searchable font family, size (1–200 points), bold, italic, underline, text color, or fill color to the selected cell or range. Choose a family/size from its list or type it and press Enter. These are explicit cell overrides, independent of the Settings defaults for new worksheets. Toolbar values reflect the active cell; selecting a range and applying a control changes that attribute throughout the range. Formatting supports undo/redo and native saves; Excel import/export retains font overrides and underline. Larger fonts automatically expand rows without a manually set height.
 
 The compact toolbar offers Cell Format (General, Text, Decimal, Currency in dollars, Percentage, Date, and Date/time) and decimal precision. New worksheets initially display two decimal places. Changing Decimals applies to every numeric cell in the selected column(s), including future entries and calculated values, without changing the underlying numbers. Type a precision or use the spinner; General format honors precision too. Text and dates retain their own presentation. Text preserves leading zeros. ISO date input such as `2026-10-23` works with Date formatting.
 
@@ -108,16 +108,16 @@ Select row 1 by clicking its row number, then right-click and choose Freeze Firs
 
 Ctrl+F opens Find, F3 finds next, and Ctrl+H opens Replace. Search is case-insensitive, wraps through raw contents/formulas, and clears filters to reveal matches. Replacement can be undone.
 
-## Files and recovery
+## Opening and saving files
 
-Ctrl+O opens `.qsheet`, `.mini`, CSV, TSV, or XLSX. Ctrl+S saves; Ctrl+Shift+S opens Save As with all five formats. File lists recent filenames directly; Settings controls the displayed count (0–30, initially 10). History retains at most 30 unique existing paths. Clear Recent Files clears history independently of recovery.
+Ctrl+O opens `.qsheet`, `.mini`, CSV, TSV, or XLSX. Ctrl+S saves; Ctrl+Shift+S opens Save As with all five formats. File lists recent filenames directly; Settings controls the displayed count (0–30, initially 10). Standard launch shows New Sheet and the most recent files first. History retains up to 30 unique paths. If a file is unavailable, Quick-Sheet displays an error and returns to the startup screen. Clear Recent Files removes the history.
 
 - `.qsheet` is the full-workbook Quick-Sheet format, including all worksheets, styles, dimensions, fonts, and filters. Legacy `.mini` retains one worksheet.
 - CSV/TSV import handles quoted fields and UTF-8 BOMs. Export writes displayed values, including filtered rows. Saving with formulas/styles asks before using a values-only format.
 - XLSX imports the active worksheet, formulas, supported formats/styles, sizes, and a frozen first row. It opens as an unsaved import so the original workbook is protected. Save As creates a single-sheet workbook. Other tabs, charts, macros, merges, and unsupported Excel features are not retained. Excel may recalculate formulas when opening a saved workbook. Import is limited to one million cells.
-- New/Open/Import ask before discarding unsaved work. Named saves use a temporary file and replacement so failed writes retain the original.
-- Close and the window X preserve the entire working workbook without a save prompt or writing the original spreadsheet. A recovery write failure leaves the window open. Normal launch restores all retained closed windows; explicit filename launches read from disk. Recovery snapshots are written on normal closure, not continuously during editing.
-- Preferences use `$XDG_DATA_HOME/quick-sheet/preferences.json` (normally `~/.local/share/quick-sheet/preferences.json`) or `%APPDATA%/Quick-Sheet/preferences.json`. Independent window snapshots are in the sibling `recovery/` directory. Original `session.json` data is migrated once and retained. Each restored window reuses its snapshot identity; atomic replacement removes superseded snapshots. Live owners are claimed under a process lock, with process creation identities to distinguish reused PIDs. No snapshot history is retained; every retained window keeps one record, including unsaved work whose original file has disappeared.
+- File > Save writes to the current workbook. For an untitled workbook, choose a filename and location. Save As lets you write a copy and continue working in that file. Native saves use a temporary file and replacement.
+- File > Exit, the window close button, and actions that replace a modified workbook offer Save, Discard, and Cancel. Each window checks its own workbook. Canceling or failing to save leaves the edits open.
+- Preferences use `$XDG_DATA_HOME/quick-sheet/preferences.json` (normally `~/.local/share/quick-sheet/preferences.json`) or `%APPDATA%/Quick-Sheet/preferences.json`. The upgrade retains preferences, earlier recovery files, and native workbooks. Standard launch uses recent-file history; workbook edits are saved explicitly.
 
 ## Shared code and updates
 
@@ -156,7 +156,7 @@ Fedora:
 xvfb-run -a .venv/bin/python -m unittest -v
 ```
 
-Tests cover formulas, reference translation, editing, formatting, dimensions, sorting/filter UI, clipboard, search, native/CSV/TSV/XLSX files, failed writes, and session recovery. macOS is untested.
+Tests cover formulas, reference translation, editing, formatting, dimensions, sorting/filter UI, clipboard, search, native/CSV/TSV/XLSX files, failed writes, and startup and close behavior. macOS is untested.
 
 ## Releases and Linux packages
 
@@ -179,7 +179,7 @@ chmod +x ~/bin/Applications-scripts/updateQuickSheetFromScopuli.sh
 ~/bin/Applications-scripts/updateQuickSheetFromScopuli.sh
 ```
 
-On Scopuli the updater reads local RPMs; elsewhere it retrieves available RPMs over SSH from `scopuli` (override with `QUICK_SHEET_SOURCE_HOST`). It validates metadata and package digests, selects the newest release using RPM version comparison, and installs only if needed. SSH host authentication remains enabled; local packages are unsigned, as in the other local application workflows. It requires Fedora's `python3-rpm`, RPM, DNF, SSH/SCP, and sudo access. Close Quick-Sheet normally before updating so the latest session is saved.
+On Scopuli the updater reads local RPMs; elsewhere it retrieves available RPMs over SSH from `scopuli` (override with `QUICK_SHEET_SOURCE_HOST`). It validates metadata and package digests, selects the newest release using RPM version comparison, and installs only if needed. SSH host authentication remains enabled; local packages are unsigned, as in the other local application workflows. It requires Fedora's `python3-rpm`, RPM, DNF, SSH/SCP, and sudo access. Save changes and close Quick-Sheet before updating.
 
 Migration copies session/settings without replacing existing user data, backs up recognized obsolete launchers under `~/.local/share/quick-sheet/migration-backups/`, updates GNOME favorites, and removes only known launcher files or symlinks. Customized launchers are reported and retained. It never deletes the source repository, original session, icons, spreadsheets, or other user-created files. Backups contain the old favorite-app list and launcher if rollback is needed. Machine-specific source-host overrides belong in the local environment, not Git.
 
@@ -202,7 +202,6 @@ the worksheet; references between worksheets are not supported.
 Save as **Quick-Sheet workbook (.qsheet)** to retain all worksheets, names, order,
 and the selected tab. This native format is versioned UTF-8 JSON and needs no
 extra dependencies. Existing `.mini` files still open as a single worksheet.
-Session recovery retains the entire workbook and individual worksheet histories.
 CSV, TSV, legacy `.mini`, and Excel export save the active worksheet only. When
 multiple worksheets exist, exporting to those formats leaves the workbook's
 save path and unsaved status intact; save as `.qsheet` to save the whole workbook.
@@ -215,10 +214,9 @@ import only the active Excel worksheet.
 ### Linux file opening and desktop drops
 
 `./launch.sh "relative path/Book.qsheet"` or `quick-sheet "/absolute path/Book.qsheet"`
-opens that file instead of the previous session. With no filename, Quick-Sheet
-restores all retained session windows, including unsaved work even when an
-original file is missing. With no retained session it creates a blank workbook. Explicit failures show an error and do not restore another
-workbook.
+opens that workbook directly. With no filename, the launcher shows the startup
+screen. An explicit file that cannot be opened shows an error and leaves the
+startup screen available.
 
 Drop one or more `.qsheet` files from GNOME Files onto an open window to open each
 in a separate process. The original workbook and its unsaved edits stay in place.
@@ -229,16 +227,13 @@ additional Python dependency is needed. Linux launchers use X11/XWayland for Tk.
 
 Packages register the document MIME type and icon and refresh the desktop/MIME
 databases without setting a default application. An existing user-selected default
-is retained. New Window opens a separate blank workbook without claiming previous
-recovery. All blank creation paths use the configured worksheet count. Each
-window has independent recovery; closing one leaves others untouched. Preferences
-are stored independently, so closing an older window cannot revert newer settings.
-Linux and Windows writes are serialized and atomic.
+is retained. New Window opens a separate blank workbook with the configured
+worksheet count. Preferences are stored independently using atomic writes.
 
 
 ### New Window and Windows integration
 
-`quick-sheet --new-window` starts an independent blank workbook, bypassing recovery.
+`quick-sheet --new-window` starts an independent blank workbook directly.
 An explicit filename takes precedence even when combined with `--new-window`.
 GNOME's launcher context menu provides **New Window**. Windows provides the same
 command in the taskbar Jump List, registered by the installer or `setup_windows.ps1`.
@@ -253,5 +248,4 @@ capabilities, and Jump List task. Source installations use the same built-in WPF
 Jump List helper (`windows_shell.ps1`), without another Python or COM dependency.
 
 Closing a changed workbook offers Save, Discard, or Cancel for that window only.
-Recovery snapshots remain available for interrupted sessions; explicitly discarded
-changes are not restored. Closing a blank window retains the previous document.
+File > Exit applies to the current window.

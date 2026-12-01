@@ -12,7 +12,7 @@ class DecimalPreferenceTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.state = Path(self.temp.name)/'session.json'
-        self.app = App(state_path=self.state)
+        self.app = App(state_path=self.state, new_window=True)
         self.app.update()
 
     def tearDown(self):
@@ -22,7 +22,7 @@ class DecimalPreferenceTests(unittest.TestCase):
 
     def restart(self):
         self.app.close()
-        self.app = App(state_path=self.state)
+        self.app = App(state_path=self.state, new_window=True)
         self.app.update()
 
     def test_defaults_live_changes_precision_and_restart(self):
@@ -40,12 +40,11 @@ class DecimalPreferenceTests(unittest.TestCase):
             self.assertEqual(json.dumps(a.sheet.dump(), sort_keys=True), before)
         self.restart()
         self.assertEqual(self.app.default_decimal_places, 10)
-        self.assertEqual(self.app.sheet.raw(2, 0), '12.345')
+        self.assertEqual(self.app.sheet.raw(2, 0), '')
         self.app.new()
         self.assertEqual(self.app.default_decimal_places, 10)
 
     def test_validation_and_missing_preferences(self):
-        self.app.persist_session()
         preference_path = self.app.store.preferences
         original = json.loads(preference_path.read_text())
         for invalid in [None, -1, 11, True, '3', 3.5, {}, []]:
@@ -115,4 +114,4 @@ class DecimalPreferenceTests(unittest.TestCase):
         self.app.store.preferences.write_text('{broken json')
         self.app.destroy()
         with self.assertRaises(ValueError):
-            App(state_path=self.state)
+            App(state_path=self.state, new_window=True)

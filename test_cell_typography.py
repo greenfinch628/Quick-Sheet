@@ -124,7 +124,7 @@ class CellTypographyTests(unittest.TestCase):
         a.color_palette.outside(SimpleNamespace(x_root=-1,y_root=-1))
         self.assertEqual(json.dumps(a.sheet.dump(),sort_keys=True),before)
 
-    def test_preview_cancel_restores_mixed_colors_and_session_ignores_preview(self):
+    def test_preview_cancel_restores_mixed_colors_and_save_ignores_preview(self):
         a=self.app
         a.sheet.styles['A1']={'foreground':'#123456','bold':True}
         a.sheet.styles['B2']={'background':'#abcdef'}
@@ -142,13 +142,15 @@ class CellTypographyTests(unittest.TestCase):
             self.assertEqual(json.dumps(a.sheet.dump(),sort_keys=True),before)
         a.fill_color_button.invoke(); a.update()
         a.color_palette.choose('#ff0000')
-        a.persist_session()
+        path = Path(self.temp.name) / 'preview.qsheet'
+        with patch.object(a.dialogs, 'asksaveasfilename', return_value=str(path)):
+            self.assertTrue(a.save())
         self.assertFalse(a.color_palette.winfo_exists())
-        state=json.loads((a.store.recovery/(a.window_id+'.json')).read_text())
-        self.assertEqual(state['workbook']['worksheets'][0]['sheet']['styles'],a.sheet.styles)
+        state=read_workbook(path)
+        self.assertEqual(state['worksheets'][0]['sheet']['styles'],a.sheet.styles)
         self.assertEqual(json.dumps(a.sheet.dump(),sort_keys=True),before)
 
-    def test_editor_native_excel_and_recovery_roundtrip(self):
+    def test_editor_native_and_excel_roundtrip(self):
         a=self.app; family=a.font_families[0]
         a.sheet.set(0,0,'styled')
         a.apply_style(font_family=family,font_size=24,bold=True,italic=True,underline=True,
@@ -167,7 +169,7 @@ class CellTypographyTests(unittest.TestCase):
         imported=read_sheet(excel)
         for key,value in expected.items(): self.assertEqual(imported.style(0,0)[key],value)
         a.close()
-        self.app=App(state_path=self.state); self.app.update()
+        self.app=App(state_path=self.state, filename=str(path)); self.app.update()
         self.assertEqual(self.app.sheet.style(0,0),expected)
         self.app.add_worksheet()
         self.assertEqual(self.app.sheet.style(0,0),{})

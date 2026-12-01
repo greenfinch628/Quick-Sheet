@@ -4,7 +4,6 @@ import json
 import io
 import sys
 import subprocess
-import uuid
 from session_storage import Store
 from pathlib import Path
 import tkinter as tk
@@ -32,7 +31,7 @@ class App(tk.Tk):
     def sheet(self, sheet):
         self._sheet = sheet
 
-    def __init__(self, state_path=None, filename=None, new_window=False, restore_window=None):
+    def __init__(self, state_path=None, filename=None, new_window=False):
         if sys.platform=='win32':
             import ctypes
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('QuickSheet.Desktop')
@@ -41,8 +40,6 @@ class App(tk.Tk):
         self.read_preferences()
         super().__init__(baseName='quick-sheet', className=WINDOW_CLASS)
         self.withdraw()
-        self._restored_geometry=None
-        self._restored_maximized=False
         self.dialogs=Dialogs(self)
         icon_path=Path(__file__).resolve().parent/'assets'/'Quick-Sheet.png'
         if icon_path.exists():
@@ -69,12 +66,12 @@ class App(tk.Tk):
         self._header_axis=None
         self.undo_stack = []
         self.redo_stack = []
-        self.window_id = uuid.uuid4().hex
         self.sheet = self.new_sheet()
         self.worksheets = [dict(name=f'Sheet{i+1}', sheet=self.sheet if i == 0 else self.new_sheet(), view={})
                            for i in range(self.default_worksheets)]
         self.internal_clipboard = None
         self.search_text = ''
+        self.startup = None
         self.recent_files = []
         self.table_var = tk.BooleanVar()
         typography = ttk.Frame(self, padding=(10, 2, 10, 4))
@@ -216,7 +213,7 @@ class App(tk.Tk):
         self.canvas.bind('<Button-4>', lambda e: self.scroll_y('scroll', -1, 'units'))
         self.canvas.bind('<Button-5>', lambda e: self.scroll_y('scroll', 1, 'units'))
         for shortcut, command in [('s', self.save), ('o', self.open), ('n', self.new), ('z', self.undo), ('y', self.redo)]:
-            self.bind('<Control-'+shortcut+'>', lambda e, c=command: c())
+            self.bind('<Control-'+shortcut+'>', lambda e, c=command: self.workbook_shortcut(c))
         self.canvas.bind('<Control-c>', self.copy)
         self.canvas.bind('<Control-x>', self.cut)
         self.canvas.bind('<Control-v>', self.paste)
@@ -224,10 +221,10 @@ class App(tk.Tk):
         self.canvas.bind('<Control-r>', lambda e: self.fill(True))
         self.canvas.bind('<Button-3>', self.context_menu)
         self.canvas.bind('<Shift-F10>', self.context_menu)
-        self.bind('<Control-f>', lambda e: self.search_dialog())
-        self.bind('<Control-h>', lambda e: self.search_dialog(True))
-        self.bind('<F3>', lambda e: self.find_next())
-        self.bind('<Control-Shift-S>', lambda e: self.save(True))
+        self.bind('<Control-f>', lambda e: self.workbook_shortcut(self.search_dialog))
+        self.bind('<Control-h>', lambda e: self.workbook_shortcut(lambda: self.search_dialog(True)))
+        self.bind('<F3>', lambda e: self.workbook_shortcut(self.find_next))
+        self.bind('<Control-Shift-S>', lambda e: self.workbook_shortcut(lambda: self.save(True)))
         self._context_menu = None
         self._context_event = None
         self.bind('<ButtonPress>', self.dismiss_context_click, add='+')
@@ -242,24 +239,80 @@ class App(tk.Tk):
         self.protocol('WM_DELETE_WINDOW', self.close)
         self.apply_fonts()
         self.select(0,0)
-        # Settle menu geometry before restoring the saved client size on Windows.
-        self.update_idletasks()
-        self._restoring_session = True
-        self.restore_session(restore_workbook=filename is None and not new_window, identity=restore_window)
-        self._restoring_session = False
         self._preferences_timer = self.after(1000, self.poll_preferences)
         self.enable_file_drops()
+        self.update_recent_menu()
+        if filename is not None or not new_window:
+            self.show_startup()
         if filename is not None:
             self.after_idle(lambda: self.open_path(str(Path(filename).resolve())))
-        self.update_recent_menu()
         self._clock_timer = self.after(30000,self.recalculate_clock)
         self.deiconify()
-        self.update_idletasks()
-        if self._restored_maximized and sys.platform == 'win32':
-            # Deiconifying a withdrawn Windows Tk window clears its zoomed state.
-            self.state('zoomed')
-        elif self._restored_geometry and not self._restored_maximized:
-            self.geometry(self._restored_geometry)
+
+    def workbook_shortcut(self, command):
+        if self.startup is None or command in (self.new, self.open):
+            command()
+        return 'break'
+
+    def show_startup(self):
+        self.workbook_layout = [(widget, widget.pack_info()) for widget in self.pack_slaves()]
+        for widget, _ in self.workbook_layout:
+            widget.pack_forget()
+        self.startup = ttk.Frame(self, padding=28)
+        self.startup.pack(fill='both', expand=True)
+        ttk.Button(self.startup, text='New Sheet', command=self.new).pack(anchor='w', pady=(0, 20))
+        ttk.Label(self.startup, text='Recent Files').pack(anchor='w', pady=(0, 6))
+        listing = ttk.Frame(self.startup)
+        listing.pack(fill='both', expand=True)
+        self.startup_recent = tk.Listbox(listing, exportselection=False)
+        scroll = ttk.Scrollbar(listing, command=self.startup_recent.yview)
+        self.startup_recent.configure(yscrollcommand=scroll.set)
+        scroll.pack(side='right', fill='y')
+        self.startup_recent.pack(side='left', fill='both', expand=True)
+        self.startup_recent.bind('<Double-Button-1>', self.open_startup_recent)
+        self.startup_recent.bind('<Return>', self.open_startup_recent)
+        self.startup_open = ttk.Button(self.startup, text='Open Selected', command=self.open_startup_recent)
+        self.startup_open.pack(anchor='w', pady=(10, 0))
+        self.update_startup_recent()
+        self.set_workbook_menu_state('disabled')
+        self.startup_recent.focus_set()
+        self.title(APP_NAME)
+
+    def update_startup_recent(self):
+        if self.startup is None:
+            return
+        self.startup_paths = self.recent_files[:self.recent_limit]
+        self.startup_recent.delete(0, 'end')
+        for path in self.startup_paths:
+            self.startup_recent.insert('end', path)
+        if self.startup_paths:
+            self.startup_recent.selection_set(0)
+        else:
+            self.startup_recent.insert('end', 'No recent files')
+        self.startup_open.configure(state='normal' if self.startup_paths else 'disabled')
+
+    def open_startup_recent(self, event=None):
+        selected = self.startup_recent.curselection()
+        if selected and self.startup_paths:
+            self.open_path(self.startup_paths[selected[0]])
+        return 'break'
+
+    def dismiss_startup(self):
+        if self.startup is None:
+            return
+        self.startup.destroy()
+        self.startup = None
+        for widget, options in self.workbook_layout:
+            widget.pack_configure(**{'in_' if key == 'in' else key: value
+                                    for key, value in options.items()})
+        self.set_workbook_menu_state('normal')
+        self.canvas.focus_set()
+
+    def set_workbook_menu_state(self, state):
+        for label in ('Edit', 'Search', 'Format', 'Data', 'Tools', 'Worksheets'):
+            self.menubar.entryconfigure(label, state=state)
+        for label in ('Save', 'Save As…'):
+            self.file_menu.entryconfigure(label, state=state)
 
     VIEW_FIELDS = ('active', 'anchor', 'top', 'left', '_keyboard_end',
                    'undo_stack', 'redo_stack')
@@ -431,7 +484,7 @@ class App(tk.Tk):
         self.config(menu=self.menubar)
         groups = [
             ('File', [('New', self.new, 'Ctrl+N'), ('Open…', self.open, 'Ctrl+O'),
-                      ('Save', self.save, 'Ctrl+S'), ('Save as…', lambda: self.save(True), 'Ctrl+Shift+S'),
+                      ('Save', self.save, 'Ctrl+S'), ('Save As…', lambda: self.save(True), 'Ctrl+Shift+S'),
                       None]),
             ('Edit', [('Undo', self.undo, 'Ctrl+Z'), ('Redo', self.redo, 'Ctrl+Y'), None,
                       ('Cut', lambda: self.clipboard_action('cut'), 'Ctrl+X'),
@@ -1495,62 +1548,6 @@ class App(tk.Tk):
         except (OSError, ValueError): pass
         self._preferences_timer = self.after(1000, self.poll_preferences)
 
-    def persist_session(self, discard=False, closed=False):
-        self.dismiss_color_palette()
-        self.update_idletasks()
-        self.settle_worksheet()
-        maximized = self.state() == 'zoomed'
-        if sys.platform != 'win32':
-            try: maximized = bool(self.attributes('-zoomed'))
-            except tk.TclError: pass
-        state = dict(workbook=self.workbook_data(),
-                     worksheet_views=[item['view'] for item in self.worksheets],
-                     path=self.path, dirty=self.dirty, geometry=self.geometry(),
-                     maximized=maximized, search=self.search_text)
-        self.store.snapshot(self.window_id, state, closed=closed)
-
-    def restore_session(self, restore_workbook=True, identity=None):
-        if not restore_workbook: return
-        available = [identity] if identity else self.store.available()
-        if not available: return
-        state = self.store.claim(available[0])
-        if state is None:
-            if identity:
-                self.destroy()
-                raise SystemExit(0)
-            return
-        self.window_id = available[0]
-        try:
-            if 'workbook' in state: self.load_workbook(state['workbook'], state.get('path'))
-            else: self.load(self.sheet_from_data(state['sheet']), state.get('path'))
-            for item, view in zip(self.worksheets,state.get('worksheet_views',[])):
-                item['view'] = view
-            item = self.worksheets[self.sheet_index]
-            for key, default in dict(active=(0,0),anchor=(0,0),top=0,left=0,
-                                     _keyboard_end=None,undo_stack=[],redo_stack=[]).items():
-                value = item['view'].get(key, state.get(key,default))
-                setattr(self,key,tuple(value) if key in ('active','anchor') else value)
-            self.dirty = bool(state.get('dirty'))
-            self.search_text = state.get('search','')
-            self._restored_geometry = state.get('geometry')
-            self._restored_maximized = bool(state.get('maximized'))
-            if self._restored_geometry: self.geometry(self._restored_geometry)
-            if self._restored_maximized and sys.platform != 'win32':
-                try: self.state('zoomed')
-                except tk.TclError: self.attributes('-zoomed',True)
-            self.refresh_selection()
-            self.title(('• ' if self.dirty else '')+(self.path or 'Untitled')+' — Quick-Sheet')
-        except Exception:
-            # Keep the original snapshot available; never replace unreadable work.
-            state['owner'] = None
-            self.store.snapshot(self.window_id, state, closed=True)
-            self.destroy()
-            raise
-        if not identity:
-            for other in available[1:]:
-                subprocess.Popen(self.launch_command() + ['--state-path', str(self.state_path),
-                                  '--restore-window',other], start_new_session=True)
-
     def set_default_decimal_places(self, value):
         if type(value) is not int or not 0 <= value <= 10: raise ValueError('Enter 0–10')
         self.store.change_preferences({'default_decimal_places':value})
@@ -1614,10 +1611,16 @@ class App(tk.Tk):
     fonts = settings
 
     def may_discard(self):
-        self.finish_edit()
-        if not self.dirty: return True
-        answer=self.dialogs.askyesnocancel('Unsaved sheet','Save your changes first?')
-        return False if answer is None else self.save() if answer else True
+        if self.startup is not None:
+            return True
+        self.dismiss_color_palette()
+        self.settle_worksheet()
+        if not self.dirty:
+            return True
+        answer = self.dialogs.unsaved_changes(Path(self.path).name if self.path else 'Untitled')
+        if answer == 'save':
+            return self.save()
+        return answer == 'discard'
 
     def new(self):
         if self.may_discard():
@@ -1628,6 +1631,7 @@ class App(tk.Tk):
             self.rebuild_tabs()
 
     def load(self,sheet,path):
+        self.dismiss_startup()
         self.sheet,self.path,self.dirty=sheet,path,False
         self.worksheets=[dict(name="Sheet1",sheet=sheet,view={})]
         self.sheet_index=0
@@ -1642,6 +1646,8 @@ class App(tk.Tk):
 
     def update_recent_menu(self):
         self.recent_files = self.store.recent()
+        if self.startup is not None and self.startup_paths != self.recent_files[:self.recent_limit]:
+            self.update_startup_recent()
         self.file_menu.delete(self.recent_start,'end')
         visible = self.recent_files[:self.recent_limit]
         if visible:
@@ -1655,15 +1661,18 @@ class App(tk.Tk):
         self.file_menu.add_command(label='Clear Recent Files',command=self.clear_recent_files,
                                    state='normal' if self.recent_files else 'disabled')
         self.file_menu.add_separator()
-        self.file_menu.add_command(label='Close',command=self.close)
+        self.file_menu.add_command(label='Exit',command=self.close)
 
     def clear_recent_files(self):
         self.store.recent(clear=True)
         self.update_recent_menu()
 
     def remember_file(self,path):
-        self.recent_files = self.store.recent(path)
-        self.update_recent_menu()
+        try:
+            self.store.recent(path)
+            self.update_recent_menu()
+        except (OSError, ValueError) as error:
+            self.dialogs.showerror('Could not update Recent Files', str(error))
 
     def enable_file_drops(self):
         """Use the small native Tcl extension; no Python DnD wrapper required."""
@@ -1730,7 +1739,8 @@ class App(tk.Tk):
             self.remember_file(path)
             if Path(path).suffix.lower()=='.xlsx':
                 self.dialogs.showinfo('Excel import','Imported the active worksheet. Quick-Sheet preserves supported cell data and styles. Save as a new file; other sheets, charts, and unsupported Excel features are not imported.')
-        except Exception as error: self.dialogs.showerror('Could not open sheet',str(error))
+        except Exception as error:
+            self.dialogs.showerror('Could not open sheet', f'{path}\n\n{error}')
 
     def import_csv(self):
         self.import_delimited('.csv')
@@ -1741,7 +1751,7 @@ class App(tk.Tk):
 
     def save(self,save_as=False):
         self.dismiss_color_palette()
-        self.finish_edit()
+        self.settle_worksheet()
         path=self.path if not save_as else None
         if not path:
             path=self.dialogs.asksaveasfilename(defaultextension='.qsheet',filetypes=[('Quick-Sheet workbook','*.qsheet'),('Legacy single sheet','*.mini'),('Excel','*.xlsx'),('CSV (values only)','*.csv'),('TSV (values only)','*.tsv')])
@@ -1785,14 +1795,8 @@ class App(tk.Tk):
         super().destroy()
 
     def close(self):
-        self.selection_drag.cancel()
-        if self.focus_get()==self.formula: self.formula_commit()
-        self.settle_worksheet()
-        try: self.persist_session(closed=True)
-        except Exception as error:
-            self.dialogs.showerror('Could not remember session',f'Your window will stay open so your work is retained.\n\n{error}')
-            return
-        self.destroy()
+        if self.may_discard():
+            self.destroy()
 
 
 if __name__=='__main__':
@@ -1803,8 +1807,7 @@ if __name__=='__main__':
         import argparse
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument('--new-window', action='store_true', help='Open an empty independent window')
-        parser.add_argument('--restore-window', help=argparse.SUPPRESS)
         parser.add_argument('--state-path', help=argparse.SUPPRESS)
         parser.add_argument('filename', nargs='?')
         args = parser.parse_args()
-        App(state_path=args.state_path, filename=args.filename, new_window=args.new_window, restore_window=args.restore_window).mainloop()
+        App(state_path=args.state_path, filename=args.filename, new_window=args.new_window).mainloop()

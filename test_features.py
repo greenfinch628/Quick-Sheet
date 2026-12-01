@@ -76,7 +76,7 @@ class EditingFormattingTests(unittest.TestCase):
         a.open_path(str(path))
         self.assertTrue(a.dirty); self.assertIsNone(a.path)
         self.assertEqual(a.recent_files[0],str(path.resolve()))
-        with patch('main.messagebox.askyesnocancel',return_value=None): a.new()
+        with patch.object(a.dialogs, 'unsaved_changes', return_value='cancel'): a.new()
         self.assertEqual(a.sheet.raw(1,1),'2')
         target=Path(self.temp.name)/'saved.mini'
         with patch('main.filedialog.asksaveasfilename',return_value=str(target)):

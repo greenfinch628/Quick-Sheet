@@ -83,14 +83,13 @@ class AutoSumAppTests(unittest.TestCase):
         a.select(3,0); a.cut()
         self.assertEqual(a.sheet.raw(0,1),'=AUTOSUM(A1:A3)'); self.assertEqual(a.sheet.value(0,1),33)
 
-    def test_frozen_start_session_restore_and_formula_bar_entry(self):
+    def test_frozen_start_and_formula_bar_entry(self):
         a=self.app; a.sheet.table=True; a.table_var.set(True)
         a.sheet.set(0,0,'100'); a.sheet.set(0,1,'Total')
         a.function_menu.invoke(0)
         self.assertEqual(a.active,(1,0)); self.assertEqual(a.sheet.raw(1,1),'=AUTOSUM(A2:A2)')
         for number in ('5','6'): a.edit(number); a.finish_edit(move=True)
         self.assertEqual(a.sheet.value(1,1),11); self.assertEqual(a.sheet.raw(0,1),'Total')
-        a.close(); self.app=test_app.App(state_path=self.state); self.app.update(); a=self.app
         a.select(3,0); a.formula.insert(0,'7'); a.formula_commit()
         self.assertEqual(a.sheet.raw(1,1),'=AUTOSUM(A2:A4)'); self.assertEqual(a.sheet.value(1,1),18)
 

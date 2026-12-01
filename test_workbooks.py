@@ -13,7 +13,7 @@ class WorkbookTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
         self.state=Path(self.temp.name)/'session.json'
-        self.app=App(state_path=self.state)
+        self.app=App(state_path=self.state, new_window=True)
         self.app.update()
 
     def tearDown(self):
@@ -44,7 +44,7 @@ class WorkbookTests(unittest.TestCase):
         self.assertEqual(a.sheet.raw(0,0),'copy')
         self.assertEqual(len(a.worksheets),3)
 
-    def test_native_and_session_roundtrip(self):
+    def test_native_explicit_save_roundtrip(self):
         a=self.app
         a.sheet.set(0,0,'=1+2')
         a.sheet.styles['A1']={'bold':True}
@@ -62,13 +62,14 @@ class WorkbookTests(unittest.TestCase):
         a.select(9,4)
         a.add_worksheet()
         a.sheet.set(0,0,'three')
+        self.assertTrue(a.save())
         a.close()
-        self.app=App(state_path=self.state)
+        self.app=App(state_path=self.state, filename=str(path))
         self.app.update()
         self.assertEqual(len(self.app.worksheets),4)
         self.assertEqual(self.app.sheet.raw(0,0),'three')
         self.app.select_worksheet(0)
-        self.assertEqual(tuple(self.app.active),(9,4))
+        self.assertEqual(self.app.sheet.raw(0,0),'=1+2')
 
     def test_export_preserves_workbook_dirty_and_path(self):
         a=self.app

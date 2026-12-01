@@ -5,14 +5,14 @@ import tempfile
 from unittest import TestCase
 from unittest.mock import patch
 from main import App
-from fileio import write_workbook
+from fileio import read_workbook, write_workbook
 from sheet import Sheet
 
 
 class FileOpeningTests(TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
+        self.root = Path(self.tmp.name).resolve()
         self.state = self.root/'session.json'
         self.apps = []
 
@@ -46,6 +46,9 @@ class FileOpeningTests(TestCase):
         app.set_default_decimal_places(4)
         app.close()
         restored = self.app()
+        self.assertIsNotNone(restored.startup)
+        self.assertEqual(restored.startup_paths, [str(old)])
+        restored.open_startup_recent()
         self.assertEqual(restored.path, str(old))
         self.assertEqual(restored.sheet.raw(0, 0), 'old')
         import os
@@ -65,6 +68,14 @@ class FileOpeningTests(TestCase):
         blank = self.app()
         self.assertIsNone(blank.path)
         self.assertEqual(blank.sheet.cells, {})
+        self.assertEqual(blank.startup_paths, [str(new), str(old)])
+        with patch.object(blank.dialogs, 'showerror') as error:
+            blank.open_startup_recent()
+            error.assert_called_once()
+            self.assertIn(str(new), error.call_args.args[1])
+        self.assertIsNotNone(blank.startup)
+        blank.new()
+        self.assertIsNone(blank.startup)
 
     def test_drop_multiple_uses_tcl_list_and_preserves_original(self):
         app = self.app()
@@ -103,41 +114,68 @@ class FileOpeningTests(TestCase):
         first.close()
         self.assertEqual(first.store.prefs()['default_decimal_places'], 7)
 
-    def test_new_window_does_not_restore_or_erase_retained_session(self):
+    def test_new_window_bypasses_recent_screen(self):
         path = self.workbook('last used.qsheet', 'last')
-        first = self.app(str(path))
-        first.close()
+        self.app(str(path)).close()
         empty = self.app(new_window=True)
+        self.assertIsNone(empty.startup)
         self.assertIsNone(empty.path)
         self.assertEqual(empty.sheet.cells, {})
-        self.assertEqual(len(empty.worksheets),2)
-        self.assertEqual(len(empty.store.available()),1)
-        restored = self.app()
-        self.assertEqual(restored.path,str(path))
-        both = self.app(str(path),new_window=True)
-        self.assertEqual(both.path,str(path))
+        self.assertEqual(len(empty.worksheets), 2)
+        self.assertEqual(self.app(str(path), new_window=True).path, str(path))
 
-    def test_independent_close_preserves_other_window(self):
+    def test_close_checks_only_its_window_and_discard_keeps_disk(self):
         original = self.app(new_window=True)
-        original.sheet.set(0,0,'original unsaved'); original.dirty=True
-        other = self.app(new_window=True)
-        other.sheet.set(0,0,'other unsaved'); other.dirty=True
-        with patch.object(other.dialogs,'askyesnocancel',side_effect=AssertionError('save prompt')):
-            other.close()
+        original.sheet.set(0, 0, 'original unsaved')
+        original.changed()
+        path = self.workbook('keep.qsheet', 'saved')
+        other = self.app(str(path))
+        other.sheet.set(0, 0, 'discard this')
+        other.changed()
+        with patch.object(original.dialogs, 'unsaved_changes') as unrelated, patch.object(
+                other.dialogs, 'unsaved_changes', return_value='discard'):
+            other.file_menu.invoke('Exit')
+        unrelated.assert_not_called()
         self.assertTrue(original.winfo_exists())
         self.assertTrue(original.dirty)
-        restored = self.app()
-        self.assertEqual(restored.sheet.raw(0,0),'other unsaved')
-        self.assertTrue(restored.dirty)
+        self.assertEqual(read_workbook(path)['worksheets'][0]['sheet']['cells']['A1'], 'saved')
+        self.assertEqual(original.store.available(), [])
 
-    def test_close_preserves_own_unsaved_recovery(self):
-        path = self.workbook('keep.qsheet','saved')
-        app = self.app(str(path))
-        app.sheet.set(0,0,'keep this'); app.dirty=True
-        app.close()
-        restored = self.app()
-        self.assertEqual(restored.path,str(path))
-        self.assertEqual(restored.sheet.raw(0,0),'keep this')
+    def test_untitled_close_keeps_edits_on_cancel_or_write_failure(self):
+        app = self.app(new_window=True)
+        app.edit('keep this')
+        target = str(self.root / 'save.qsheet')
+        with patch.object(app.dialogs, 'unsaved_changes', return_value='cancel'):
+            app.close()
+        self.assertTrue(app.winfo_exists())
+        with patch.object(app.dialogs, 'unsaved_changes', return_value='save'), patch.object(
+                app.dialogs, 'asksaveasfilename', side_effect=['', target]), patch(
+                'main.write_workbook', side_effect=OSError('disk full')), patch.object(
+                app.dialogs, 'showerror') as error:
+            app.close()
+            error.assert_not_called()
+            self.assertTrue(app.winfo_exists())
+            app.close()
+            error.assert_called_once()
+        self.assertTrue(app.winfo_exists())
+        self.assertTrue(app.dirty)
+        self.assertIsNone(app.path)
+        self.assertEqual(app.sheet.raw(0, 0), 'keep this')
+
+    def test_replace_cancel_then_save_writes_current_file(self):
+        first = self.workbook('test1.qsheet', 'first')
+        second = self.workbook('test2.qsheet', 'second')
+        app = self.app(str(second))
+        app.edit('updated')
+        with patch.object(app.dialogs, 'unsaved_changes', side_effect=['cancel', 'save']), patch.object(
+                app.dialogs, 'asksaveasfilename') as filename:
+            app.open_path(first)
+            self.assertEqual(app.path, str(second))
+            app.open_path(first)
+        filename.assert_not_called()
+        self.assertEqual(app.path, str(first))
+        self.assertEqual(app.sheet.raw(0, 0), 'first')
+        self.assertEqual(read_workbook(second)['worksheets'][0]['sheet']['cells']['A1'], 'updated')
 
     def test_spawn_preserves_literal_arguments(self):
         app = self.app(new_window=True)
