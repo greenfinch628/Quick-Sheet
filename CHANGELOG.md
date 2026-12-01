@@ -2,7 +2,8 @@
 
 ## 1.5.2 - 2026-12-01
 
-- Remove Recent Files. Launch without a file to open a blank, untitled workbook with one worksheet.
+- Launch without a file to open a blank, untitled workbook with one worksheet.
+- Open previously opened workbooks from File > Recent Files, newest first. Clear Recents clears the history, and Settings controls the menu limit, which defaults to 10.
 
 ## 1.5.1 — 2026-12-01
 

@@ -121,7 +121,8 @@ class SettingsSessions(unittest.TestCase):
             ok=next(w for w in controls if isinstance(w,ttk.Button) and w.cget('text')=='OK')
             with patch.object(a.dialogs,'showerror') as error: ok.invoke(); error.assert_called_once()
             boxes[0].set(all_fonts[0]); boxes[1].set(all_fonts[-1])
-            for spin,value in zip(spins,[12,14,3,4]): spin.set(value)
+            self.assertEqual(spins[-1].get(), '10')
+            for spin,value in zip(spins,[12,14,3,4,7]): spin.set(value)
             ok.invoke()
         with patch('dialogs.CenteredWindow.show',lambda self:None):
             a.settings()
@@ -137,6 +138,7 @@ class SettingsSessions(unittest.TestCase):
             next(w for w in controls if isinstance(w,ttk.Button) and w.cget('text')=='Cancel').invoke()
             self.assertEqual(a.store.prefs(),before)
         self.assertEqual(a.default_worksheets,4)
+        self.assertEqual(self.app().recent_limit,7)
         self.assertEqual(a.default_decimal_places,3)
         self.assertEqual(a.sheet.default_decimal_places,2)
 

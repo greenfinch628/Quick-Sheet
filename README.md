@@ -110,7 +110,7 @@ Ctrl+F opens Find, F3 finds next, and Ctrl+H opens Replace. Search is case-insen
 
 ## Opening and saving files
 
-Ctrl+O opens `.qsheet`, `.mini`, CSV, TSV, or XLSX. Ctrl+S saves; Ctrl+Shift+S opens Save As with all five formats. Launch without a filename to open a blank, untitled workbook with one worksheet.
+Ctrl+O opens `.qsheet`, `.mini`, CSV, TSV, or XLSX. Ctrl+S saves; Ctrl+Shift+S opens Save As with all five formats. Launch without a filename to open a blank, untitled workbook with one worksheet. File > Recent Files lists previously opened workbooks, newest first. The menu shows up to 10 entries by default. Change the limit in Settings or choose Clear Recents to clear the history.
 
 - `.qsheet` is the full-workbook Quick-Sheet format, including all worksheets, styles, dimensions, fonts, and filters. Legacy `.mini` retains one worksheet.
 - CSV/TSV import handles quoted fields and UTF-8 BOMs. Export writes displayed values, including filtered rows. Saving with formulas/styles asks before using a values-only format.

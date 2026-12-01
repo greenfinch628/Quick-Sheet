@@ -445,6 +445,11 @@ class App(tk.Tk):
                 else: menu.add_command(label=item[0], command=item[1], accelerator=item[2])
             if title == 'File':
                 self.file_menu = menu
+                self.recent_menu = tk.Menu(menu, tearoff=False)
+                menu.insert_cascade('Exit', label='Recent Files', menu=self.recent_menu)
+                menu.insert_separator('Exit')
+                menu.configure(postcommand=self.update_recent_menu)
+                self.update_recent_menu()
             if title == 'Edit':
                 menu.add_separator()
                 menu.add_command(label='Settings…', command=self.settings)
@@ -1459,6 +1464,33 @@ class App(tk.Tk):
         defaults.update(data)
         return Sheet.from_data(defaults)
 
+    def update_recent_menu(self):
+        history = self.store.recent()
+        limit = self.recent_file_limit(self.store.prefs())
+        visible = history[:limit]
+        self.recent_menu.delete(0, 'end')
+        names = [Path(path).name for path in visible]
+        for path, name in zip(visible, names):
+            label = f'{name} ({Path(path).parent})' if names.count(name) > 1 else name
+            self.recent_menu.add_command(label=label, command=lambda path=path: self.open_path(path))
+        if not visible:
+            self.recent_menu.add_command(label='No recent files', state='disabled')
+        self.recent_menu.add_separator()
+        self.recent_menu.add_command(label='Clear Recents', command=self.clear_recents,
+                                     state='normal' if history else 'disabled')
+
+    @staticmethod
+    def recent_file_limit(prefs):
+        value = prefs.get('recent_limit', 10)
+        return value if type(value) is int and 0 <= value <= 30 else 10
+
+    def clear_recents(self):
+        try:
+            self.store.recent(clear=True)
+            self.update_recent_menu()
+        except (OSError, ValueError) as error:
+            self.dialogs.showerror('Could not clear recent files', str(error))
+
     def read_preferences(self):
         prefs = self.store.prefs()
         base = Sheet()
@@ -1469,6 +1501,7 @@ class App(tk.Tk):
                                               ('default_worksheets',2,1,20)]:
             value = prefs.get(key,default)
             setattr(self,key,value if type(value) is int and minimum <= value <= maximum else default)
+        self.recent_limit = self.recent_file_limit(prefs)
         self._preferences_seen = prefs
 
     def poll_preferences(self):
@@ -1505,7 +1538,8 @@ class App(tk.Tk):
             variables[key+'_font'], variables[key+'_size'] = name, number
         for row,(label,key,low,high) in enumerate([
                 ('Default Decimal Places','default_decimal_places',0,10),
-                ('Default Number of Worksheets','default_worksheets',1,20)],2):
+                ('Default Number of Worksheets','default_worksheets',1,20),
+                ('Number of recent files','recent_limit',0,30)],2):
             ttk.Label(win,text=label).grid(row=row,column=0,padx=12,pady=10,sticky='w')
             value = variables[key] = tk.StringVar(value=str(getattr(self,key)))
             ttk.Spinbox(win,from_=low,to=high,textvariable=value,width=5).grid(row=row,column=1,sticky='w',padx=5)
@@ -1518,18 +1552,19 @@ class App(tk.Tk):
                         changes[key] = canonical[value.get().casefold()]
                     else:
                         number = int(value.get())
-                        low,high = (8,36) if key.endswith('_size') else {'default_decimal_places':(0,10),'default_worksheets':(1,20)}[key]
+                        low,high = (8,36) if key.endswith('_size') else {'default_decimal_places':(0,10),'default_worksheets':(1,20),'recent_limit':(0,30)}[key]
                         if not low <= number <= high: raise ValueError(f'Enter a whole number from {low} through {high}.')
                         changes[key] = number
                 self.store.change_preferences(changes)
                 self.read_preferences()
                 self.apply_fonts()
+                self.update_recent_menu()
             except (ValueError, OSError) as error:
                 self.dialogs.showerror('Could not save settings',str(error))
                 return
             win.destroy()
         buttons = ttk.Frame(win)
-        buttons.grid(row=4,column=0,columnspan=3,sticky='e',padx=12,pady=12)
+        buttons.grid(row=5,column=0,columnspan=3,sticky='e',padx=12,pady=12)
         ttk.Button(buttons,text='OK',command=apply).pack(side='left',padx=5)
         ttk.Button(buttons,text='Cancel',command=win.destroy).pack(side='left')
         win.protocol('WM_DELETE_WINDOW',win.destroy)
@@ -1626,15 +1661,21 @@ class App(tk.Tk):
         try:
             if Path(path).suffix.lower()=='.qsheet':
                 self.load_workbook(read_workbook(path),str(path))
-                return
-            sheet=read_sheet(path)
-            native=Path(path).suffix.lower()=='.mini'
-            self.load(sheet,str(path) if native else None)
-            if not native: self.changed()
-            if Path(path).suffix.lower()=='.xlsx':
-                self.dialogs.showinfo('Excel import','Imported the active worksheet. Quick-Sheet preserves supported cell data and styles. Save as a new file; other sheets, charts, and unsupported Excel features are not imported.')
+            else:
+                sheet=read_sheet(path)
+                native=Path(path).suffix.lower()=='.mini'
+                self.load(sheet,str(path) if native else None)
+                if not native: self.changed()
+                if Path(path).suffix.lower()=='.xlsx':
+                    self.dialogs.showinfo('Excel import','Imported the active worksheet. Quick-Sheet preserves supported cell data and styles. Save as a new file; other sheets, charts, and unsupported Excel features are not imported.')
         except Exception as error:
             self.dialogs.showerror('Could not open sheet', f'{path}\n\n{error}')
+            return
+        try:
+            self.store.recent(path)
+            self.update_recent_menu()
+        except (OSError, ValueError) as error:
+            self.dialogs.showerror('Could not update recent files', str(error))
 
     def import_csv(self):
         self.import_delimited('.csv')

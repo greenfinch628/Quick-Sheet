@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = (ROOT / 'VERSION').read_text().strip()
 if not re.fullmatch(r'\d+\.\d+\.\d+', VERSION):
     raise SystemExit('VERSION must contain a numeric major.minor.patch version')
-PACKAGE_REVISION = 1
+PACKAGE_REVISION = 2
 OS_RELEASE = platform.freedesktop_os_release()
 FEDORA = OS_RELEASE.get('VERSION_ID', '44') if OS_RELEASE.get('ID') == 'fedora' else '44'
 RPM_RELEASE = f'{PACKAGE_REVISION}.fc{FEDORA}'

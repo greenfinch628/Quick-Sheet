@@ -74,6 +74,39 @@ class FileOpeningTests(TestCase):
             error.assert_called_once()
         self.assertIsNone(bad.path)
         self.assertEqual(bad.sheet.cells, {})
+
+    def test_recent_submenu_orders_limits_clears_and_reopens(self):
+        old = self.workbook('older.qsheet', 'old')
+        new = self.workbook('newer.qsheet', 'new')
+        self.app(str(old)).close()
+        self.app(str(new)).close()
+        blank = self.app()
+        self.assertIsNone(blank.path)
+        self.assertEqual(blank.recent_limit, 10)
+        self.assertEqual(blank.file_menu.type('Recent Files'), 'cascade')
+        menu = blank.recent_menu
+        self.assertEqual([menu.entrycget(i, 'label') for i in (0, 1)], [new.name, old.name])
+        menu.invoke(1)
+        self.assertEqual(blank.path, str(old))
+        self.assertEqual(menu.entrycget(0, 'label'), old.name)
+
+        blank.store.change_preferences({'recent_limit': 1, 'custom': 'keep'})
+        limited = self.app()
+        menu = limited.recent_menu
+        self.assertEqual(menu.index('end'), 2)
+        self.assertEqual(menu.entrycget(0, 'label'), old.name)
+        self.assertEqual(menu.type(1), 'separator')
+        menu.invoke('Clear Recents')
+        self.assertEqual(menu.entrycget(0, 'label'), 'No recent files')
+        restarted = self.app()
+        self.assertEqual(restarted.store.recent(), [])
+        self.assertEqual(restarted.store.prefs()['custom'], 'keep')
+        self.assertEqual(restarted.recent_limit, 1)
+        self.assertTrue(old.is_file())
+        self.assertTrue(new.is_file())
+        restarted.open_path(new)
+        self.assertEqual(restarted.recent_menu.entrycget(0, 'label'), new.name)
+
     def test_drop_multiple_uses_tcl_list_and_preserves_original(self):
         app = self.app()
         app.sheet.set(0, 0, 'unsaved')
