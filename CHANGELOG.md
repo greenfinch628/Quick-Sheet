@@ -1,6 +1,6 @@
 # Release history
 
-## Unreleased — planned 1.5.0 (Fedora acceptance pending)
+## 1.5.0
 
 - Preview text/fill colors with the palette open; Apply commits one undoable change, closes the palette and clears the selection highlight. Cancel restores original colors, and unapplied previews are excluded from saves/recovery.
 
@@ -16,8 +16,6 @@
 - Store worksheet font and decimal defaults inside native workbooks; application default changes leave existing sheets and explicit formatting intact.
 - List numbered recent files directly in File, retain bounded history, and clear history independently of recovery.
 - Preserve each window on Close/X without saving its original file or prompting. Restore all retained windows on normal launch using independent atomic, locked recovery records. Explicit file launches and New Window retain their distinct behavior.
-- Native Windows testing and installer creation remain deferred to Nauvoo. Keep VERSION at 1.4.0 until Fedora acceptance and release authorization.
-
 ## 1.4.0 — 2026-11-30
 
 - Normal launch restores the last-used spreadsheet. Opening a specific file takes
