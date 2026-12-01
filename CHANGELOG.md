@@ -1,6 +1,6 @@
 # Release history
 
-## 1.5.0
+## 1.5.0 — 2026-11-30
 
 - Preview text/fill colors with the palette open; Apply commits one undoable change, closes the palette and clears the selection highlight. Cancel restores original colors, and unapplied previews are excluded from saves/recovery.
 
@@ -16,6 +16,10 @@
 - Store worksheet font and decimal defaults inside native workbooks; application default changes leave existing sheets and explicit formatting intact.
 - List numbered recent files directly in File, retain bounded history, and clear history independently of recovery.
 - Preserve each window on Close/X without saving its original file or prompting. Restore all retained windows on normal launch using independent atomic, locked recovery records. Explicit file launches and New Window retain their distinct behavior.
+- Windows restores maximized recovery windows and preserves filename capitalization in Recent Files.
+- The Windows 1.5.0 installer supports an in-place upgrade from 1.4.0 while preserving existing app data and the user's .qsheet default-app choice.
+- Ship the Windows installer, Fedora 44 RPM, and Ubuntu 26.04 DEB with SHA-256 checksums in Git. Scopuli's Yum repository serves signed Fedora 44 and 45 RPMs.
+
 ## 1.4.0 — 2026-11-30
 
 - Normal launch restores the last-used spreadsheet. Opening a specific file takes
