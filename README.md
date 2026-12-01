@@ -92,6 +92,8 @@ Both source and installed launchers retain the `WAYLAND_DISPLAY` workaround to u
 
 ## Formatting and grid
 
+The single-row formatting toolbar places alignment immediately after the color controls. Its A and paint-bucket icons open text/fill color pickers; swatches show the active cell’s colors, and hover labels identify each icon.
+
 The font toolbar applies a searchable font family, size (1–200 points), bold, italic, underline, text color, or fill color to the selected cell or range. Choose a family/size from its list or type it and press Enter. These are explicit cell overrides, independent of the Settings defaults for new worksheets. Toolbar values reflect the active cell; selecting a range and applying a control changes that attribute throughout the range. Formatting supports undo/redo and native save/recovery; Excel import/export retains font overrides and underline. Larger fonts automatically expand rows without a manually set height.
 
 The compact toolbar offers Cell Format (General, Text, Decimal, Currency in dollars, Percentage, Date, and Date/time) and decimal precision. New worksheets initially display two decimal places. Changing Decimals applies to every numeric cell in the selected column(s), including future entries and calculated values, without changing the underlying numbers. Type a precision or use the spinner; General format honors precision too. Text and dates retain their own presentation. Text preserves leading zeros. ISO date input such as `2026-10-23` works with Date formatting.

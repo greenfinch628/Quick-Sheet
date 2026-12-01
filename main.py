@@ -13,7 +13,7 @@ from app_info import APP_NAME, VERSION, WINDOW_CLASS, default_state_path
 from sheet import Sheet, address, coordinates
 from formulas import translate
 from fileio import read_sheet, write_sheet, read_workbook, write_workbook, validate_workbook
-from dialogs import Dialogs, SizeDialog, SearchableFontSelector
+from dialogs import Dialogs, SizeDialog, SearchableFontSelector, Tooltip
 from context_menu import ContextMenu
 from selection_drag import SelectionDrag
 import re
@@ -82,7 +82,7 @@ class App(tk.Tk):
         self.selection_font = tk.StringVar(value=self.sheet.cell_font)
         self.selection_size = tk.StringVar(value=str(self.sheet.cell_size))
         self.font_control = SearchableFontSelector(typography,textvariable=self.selection_font,
-                                                   values=self.font_families,width=24)
+                                                   values=self.font_families,width=20)
         self.font_control.pack(side='left',padx=(0,6))
         self.selection_font.trace_add('write',lambda *args:self.font_control.configure(
             values=[f for f in self.font_families if self.selection_font.get().casefold() in f.casefold()]))
@@ -99,16 +99,42 @@ class App(tk.Tk):
         for key,label in [('bold','B'),('italic','I'),('underline','U')]:
             variable = self.emphasis_vars[key] = tk.BooleanVar()
             button = ttk.Checkbutton(typography,text=label,variable=variable,
-                style=key.title()+'.Toolbutton',width=3,
+                style=key.title()+'.Toolbutton',width=2,
                 command=lambda k=key:self.apply_style(**{k:self.emphasis_vars[k].get()}))
             button.pack(side='left',padx=1)
             self.emphasis_buttons[key] = button
-        self.text_color_button = ttk.Button(typography,text='Text color…',command=lambda:self.cell_color('foreground'))
-        self.text_color_button.pack(side='left',padx=(8,3))
-        self.fill_color_button = ttk.Button(typography,text='Fill color…',command=lambda:self.cell_color('background'))
-        self.fill_color_button.pack(side='left',padx=3)
-        formatting = ttk.Frame(self, padding=(10, 2, 10, 8))
-        formatting.pack(fill='x')
+        self.color_icons = {}
+        patterns = {
+            'foreground': [
+                '      ##      ', '     ####     ', '    ##  ##    ',
+                '   ##    ##   ', '   ########   ', '  ##      ##  ',
+                ' ##        ## '],
+            'background': [
+                '     ##       ', '    #  #      ', '   #   ##     ',
+                '  #   #..#    ', ' #   #....#   ', '  # #......#  ',
+                '   #......#   ', '    #....#  # ', '     #..#  ###',
+                '      ##    # ']}
+        for key,pattern in patterns.items():
+            icon = tk.PhotoImage(master=self,width=26,height=22)
+            for y,row in enumerate(pattern):
+                for x,pixel in enumerate(row):
+                    if pixel != ' ':
+                        icon.put('#344054' if pixel=='#' else '#dce4ed',
+                                 to=(x+2,2+y*(2 if key=='foreground' else 1),
+                                     x+3,2+(y+1)*(2 if key=='foreground' else 1)))
+            for y in range(3):
+                for x in range(5-2*y): icon.put('#344054',to=(21+y+x,9+y))
+            icon.put('#667085',to=(1,17,19,22))
+            self.color_icons[key] = icon
+        self.text_color_button = ttk.Button(typography,image=self.color_icons['foreground'],
+                                            command=lambda:self.cell_color('foreground'))
+        self.text_color_button.pack(side='left',padx=(5,2))
+        self.fill_color_button = ttk.Button(typography,image=self.color_icons['background'],
+                                            command=lambda:self.cell_color('background'))
+        self.fill_color_button.pack(side='left',padx=2)
+        Tooltip(self.text_color_button,'Text color')
+        Tooltip(self.fill_color_button,'Fill color')
+        formatting = typography
         ttk.Label(formatting, text='Align').pack(side='left')
         self.alignment_buttons={}
         self.alignment_icons={}
@@ -730,6 +756,8 @@ class App(tk.Tk):
         self.font_control.configure(values=self.font_families)
         self.selection_size.set(str(style.get('font_size',self.sheet.cell_size)))
         for key,variable in self.emphasis_vars.items(): variable.set(bool(style.get(key,False)))
+        for key,default in [('foreground','#192c3b'),('background','#ffffff')]:
+            self.color_icons[key].put(style.get(key,default),to=(2,18,18,21))
         self._updating_decimals=True
         try: self.dec.set(style.get('decimals',self.sheet.default_decimal_places))
         finally: self._updating_decimals=False

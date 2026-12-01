@@ -2,6 +2,8 @@
 
 ## Unreleased — planned 1.5.0 (Fedora acceptance pending)
 
+- Consolidate formatting into one toolbar row, with alignment after fill color. Replace color labels with color-indicating text/bucket icons and hover labels.
+
 - Add selected-cell toolbar font family/size, bold, italic, underline, text color and fill color. Preserve these overrides through undo, native files, recovery and Excel import/export; keep global worksheet defaults independent.
 
 - Keep the searchable font list open when clicking and typing in its name box; retain keyboard and mouse selection without a modal dropdown grab.

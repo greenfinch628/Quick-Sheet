@@ -86,6 +86,16 @@ was visually inspected on an isolated Fedora display. Native Windows GUI testing
 remains deferred. Acceptance: select cells, change each control, verify neighboring
 cells and new-worksheet defaults are unchanged, then undo/save/reopen.
 
+## Single-row toolbar follow-up
+
+All formatting controls now share one row: font family/size, B/I/U, text color,
+fill color, alignment, number format, decimals, sum and Clear Sheet. Text/fill
+color controls use code-drawn A/bucket icons with active-cell color swatches,
+dropdown indicators and hover/focus labels. No icon dependency was added.
+Two existing color/alignment tests passed; a visual check confirmed one row
+and a required width of 1040 pixels within the normal 1100-pixel window.
+Restart the development app through its existing launcher to load the layout.
+
 ## Fedora acceptance
 
 The Scopuli source checkout is updated on the development branch. A per-user

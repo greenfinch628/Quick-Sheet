@@ -378,3 +378,35 @@ class SearchableFontSelector(ttk.Combobox):
         popup, self.popup = self.popup, None
         self.matches = None
         if popup is not None: popup.destroy()
+
+
+class Tooltip:
+    """Short labels for icon-only toolbar controls, without taking focus."""
+    def __init__(self, widget, text):
+        self.widget, self.text = widget, text
+        self.timer = self.window = None
+        widget.bind('<Enter>',self.schedule,add='+')
+        widget.bind('<FocusIn>',self.schedule,add='+')
+        for event in ('<Leave>','<FocusOut>','<ButtonPress>','<Destroy>'):
+            widget.bind(event,self.hide,add='+')
+
+    def schedule(self, event=None):
+        self.hide()
+        self.timer = self.widget.after(500,self.show)
+
+    def show(self):
+        self.timer = None
+        self.window = tk.Toplevel(self.widget)
+        self.window.withdraw()
+        self.window.overrideredirect(True)
+        ttk.Label(self.window,text=self.text,padding=5,relief='solid').pack()
+        self.window.geometry(f'+{self.widget.winfo_rootx()}+{self.widget.winfo_rooty()+self.widget.winfo_height()+3}')
+        self.window.deiconify()
+
+    def hide(self, event=None):
+        if self.timer is not None:
+            self.widget.after_cancel(self.timer)
+            self.timer = None
+        if self.window is not None:
+            self.window.destroy()
+            self.window = None
