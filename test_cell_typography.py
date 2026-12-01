@@ -66,11 +66,15 @@ class CellTypographyTests(unittest.TestCase):
             with patch.object(a.dialogs,'askcolor',return_value=((12,34,56),'#0c2238')):
                 button.invoke()
                 a.color_palette.custom()
+                self.assertTrue(a.color_palette.winfo_exists())
+                a.color_palette.apply_button.invoke()
             self.assertEqual(a.sheet.style(1,1)[key],'#0c2238')
         before=json.dumps(a.sheet.dump(),sort_keys=True); count=len(a.undo_stack)
         with patch.object(a.dialogs,'askcolor',return_value=(None,None)):
             a.fill_color_button.invoke()
             a.color_palette.custom()
+            self.assertTrue(a.color_palette.winfo_exists())
+            a.color_palette.destroy()
         self.assertEqual(a.store.prefs()['custom_colors'],['#0c2238'])
         for size in ('0','201','abc','12.5'):
             a.selection_size.set(size)
@@ -92,19 +96,56 @@ class CellTypographyTests(unittest.TestCase):
         a.update()
         self.assertTrue(all(a.sheet.style(r,c)['foreground']==color for r in range(2) for c in range(2)))
         self.assertNotIn('foreground',a.sheet.style(0,2))
+        self.assertTrue(palette.winfo_exists())
+        self.assertFalse(a.dirty)
+        self.assertEqual(len(a.undo_stack),0)
+        palette.apply_button.invoke()
+        self.assertFalse(palette.winfo_exists())
+        self.assertFalse(a._selection_visible)
+        self.assertEqual(a.anchor,a.active)
+        self.assertIn('No cells selected',a.status.cget('text'))
         a.undo(); self.assertNotIn('foreground',a.sheet.style(0,0))
+        a.select(0,0); a.select(1,1,extend=True)
+        self.assertTrue(a._selection_visible)
         a.fill_color_button.invoke(); a.update()
         palette=a.color_palette
         palette.canvas.event_generate('<Right>'); a.update()
         expected=palette.colors[palette.index]
         palette.canvas.event_generate('<Return>'); a.update()
         self.assertEqual(a.sheet.style(0,0)['background'],expected)
+        self.assertTrue(palette.winfo_exists())
+        palette.apply_button.invoke()
+        self.assertFalse(a._selection_visible)
         before=json.dumps(a.sheet.dump(),sort_keys=True)
         a.text_color_button.invoke(); a.update()
         a.color_palette.canvas.event_generate('<Escape>'); a.update()
         self.assertFalse(a.color_palette.winfo_exists())
         a.fill_color_button.invoke(); a.update()
         a.color_palette.outside(SimpleNamespace(x_root=-1,y_root=-1))
+        self.assertEqual(json.dumps(a.sheet.dump(),sort_keys=True),before)
+
+    def test_preview_cancel_restores_mixed_colors_and_session_ignores_preview(self):
+        a=self.app
+        a.sheet.styles['A1']={'foreground':'#123456','bold':True}
+        a.sheet.styles['B2']={'background':'#abcdef'}
+        a.select(0,0); a.select(1,1,extend=True)
+        before=json.dumps(a.sheet.dump(),sort_keys=True)
+        for button in (a.text_color_button,a.fill_color_button):
+            button.invoke(); a.update()
+            a.color_palette.choose('#ff0000')
+            a.color_palette.choose('#00ff00')
+            self.assertFalse(a._selection_visible)
+            self.assertFalse(a.dirty)
+            self.assertEqual(len(a.undo_stack),0)
+            a.color_palette.destroy()
+            self.assertTrue(a._selection_visible)
+            self.assertEqual(json.dumps(a.sheet.dump(),sort_keys=True),before)
+        a.fill_color_button.invoke(); a.update()
+        a.color_palette.choose('#ff0000')
+        a.persist_session()
+        self.assertFalse(a.color_palette.winfo_exists())
+        state=json.loads((a.store.recovery/(a.window_id+'.json')).read_text())
+        self.assertEqual(state['workbook']['worksheets'][0]['sheet']['styles'],a.sheet.styles)
         self.assertEqual(json.dumps(a.sheet.dump(),sort_keys=True),before)
 
     def test_editor_native_excel_and_recovery_roundtrip(self):

@@ -109,6 +109,21 @@ selection scope and undo. The palette was visually inspected on Fedora. The
 keyboard test exposed missing popup focus, which was corrected and reverified.
 Native Windows popup/picker testing remains deferred to Nauvoo.
 
+## Color preview and Apply follow-up
+
+Color choices now preview on selected cells while the palette remains open.
+The selection overlay is hidden during preview so fills are visible. Apply restores
+the original styles before making one undoable commit, closes the palette, clears
+the range/highlight and leaves a neutral click-to-select status. The next cell
+click or keyboard navigation starts a visible selection again. Cancel, Escape and
+outside dismissal restore mixed original styles and prior selection visibility.
+Custom colors return from the native picker to the open palette; custom history
+is persisted only on Apply. Save, recovery snapshot and window teardown cancel
+any unapplied preview first. Six targeted typography tests passed, including
+preview/cancel, undo isolation, recovery safety, Apply and selection clearing;
+the custom swatch/checkmark follow-up also passed its affected test. Native
+Windows testing remains deferred.
+
 ## Fedora acceptance
 
 The Scopuli source checkout is updated on the development branch. A per-user

@@ -39,8 +39,8 @@ class Dialogs:
 
     def window(self,title): return CenteredWindow(self.owner,title)
 
-    def color_palette(self, anchor, title, current, custom_colors, command):
-        return ColorPalette(self.owner,anchor,title,current,custom_colors,self.askcolor,command)
+    def color_palette(self, anchor, title, current, custom_colors, command, preview, cancel):
+        return ColorPalette(self.owner,anchor,title,current,custom_colors,self.askcolor,command,preview,cancel)
 
     def _mapped_native(self,event):
         if self._mapped is None: return
@@ -429,12 +429,16 @@ class ColorPalette(tk.Toplevel):
         ('#b9b9bd','#858589','#57575c','#39393e','#202024','#000000'))
     CELL_W, CELL_H, GAP, PAD = 38, 28, 4, 12
 
-    def __init__(self, owner, anchor, title, current, custom_colors, choose_custom, command):
+    def __init__(self, owner, anchor, title, current, custom_colors, choose_custom, command, preview, cancel):
         super().__init__(owner)
         self.withdraw()
         self.overrideredirect(True)
         self.transient(owner)
         self.current, self.command, self.choose_custom = current.lower(), command, choose_custom
+        self.preview, self.cancel = preview, cancel
+        self._finished = False
+        self._custom = False
+        self._new_custom_colors = set()
         self.custom_colors = list(dict.fromkeys([current]+custom_colors))[:6]
         self.colors = [self.COLORS[c][r] for r in range(6) for c in range(9)]
         self.index = self.colors.index(self.current) if self.current in self.colors else 0
@@ -450,19 +454,26 @@ class ColorPalette(tk.Toplevel):
         custom.pack(fill='x')
         ttk.Label(custom,text='Custom').pack(anchor='w',pady=(0,5))
         row = ttk.Frame(custom); row.pack(anchor='w')
+        self.custom_tiles = []
         ttk.Button(row,text='+',width=3,command=self.custom).pack(side='left',padx=(0,8))
         for color in self.custom_colors:
             tile = tk.Canvas(row,width=28,height=24,highlightthickness=1,
                              highlightbackground='#737373',background=color,takefocus=True)
             tile.pack(side='left',padx=3)
+            self.custom_tiles.append(tile)
             if color.lower()==self.current:
                 red,green,blue = (int(color[i:i+2],16) for i in (1,3,5))
                 ink = '#111111' if red*.299+green*.587+blue*.114>145 else '#ffffff'
-                tile.create_line(7,12,11,16,21,6,fill=ink,width=2)
-            Tooltip(tile,color)
-            tile.bind('<Button-1>',lambda e,c=color:self.choose(c))
-            tile.bind('<Return>',lambda e,c=color:self.choose(c))
-            tile.bind('<space>',lambda e,c=color:self.choose(c))
+                tile.create_line(7,12,11,16,21,6,fill=ink,width=2,tags='selected')
+            tile.color_tooltip = Tooltip(tile,color)
+            tile.bind('<Button-1>',lambda e,t=tile:self.choose(t.cget('background')))
+            tile.bind('<Return>',lambda e,t=tile:self.choose(t.cget('background')))
+            tile.bind('<space>',lambda e,t=tile:self.choose(t.cget('background')))
+        buttons = ttk.Frame(frame,padding=(12,0,12,10))
+        buttons.pack(fill='x')
+        self.apply_button = ttk.Button(buttons,text='Apply',command=self.apply)
+        self.apply_button.pack(side='right')
+        ttk.Button(buttons,text='Cancel',command=self.destroy).pack(side='right',padx=6)
         self.canvas.bind('<Motion>',self.hover)
         self.canvas.bind('<Button-1>',self.click)
         for key,step in [('Left',-1),('Right',1),('Up',-9),('Down',9)]:
@@ -524,14 +535,48 @@ class ColorPalette(tk.Toplevel):
         self._draw()
         return 'break'
 
-    def choose(self, color):
+    def choose(self, color, custom=False):
+        self.current = color.lower()
+        if custom:
+            self._new_custom_colors.add(self.current)
+            self.custom_tiles[0].configure(background=color)
+        self._custom = self.current in self._new_custom_colors
+        for tile in self.custom_tiles:
+            tile.delete('selected')
+            color_value = tile.cget('background')
+            tile.color_tooltip.text = color_value
+            if color_value.lower()==self.current:
+                red,green,blue = (int(color_value[i:i+2],16) for i in (1,3,5))
+                ink = '#111111' if red*.299+green*.587+blue*.114>145 else '#ffffff'
+                tile.create_line(7,12,11,16,21,6,fill=ink,width=2,tags='selected')
+        self._draw()
+        self.preview(color)
+        return 'break'
+
+    def apply(self):
+        color, custom = self.current, self._custom
+        self._finished = True
         self.destroy()
-        self.command(color,False)
+        self.command(color,custom)
+
+    def destroy(self):
+        if not self._finished:
+            self._finished = True
+            self.cancel()
+        super().destroy()
 
     def custom(self):
-        self.destroy()  # Release the palette grab before opening the native picker.
-        color = self.choose_custom(self.current)[1]
-        if color: self.command(color,True)
+        self.grab_release()
+        self.withdraw()
+        try:
+            color = self.choose_custom(self.current)[1]
+        finally:
+            if self.winfo_exists():
+                self.deiconify()
+                self.lift()
+                self.grab_set()
+                self.canvas.focus_force()
+        if color: self.choose(color,True)
 
     def outside(self, event):
         if not (self.winfo_rootx()<=event.x_root<self.winfo_rootx()+self.winfo_width()

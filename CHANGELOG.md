@@ -2,6 +2,8 @@
 
 ## Unreleased — planned 1.5.0 (Fedora acceptance pending)
 
+- Preview text/fill colors with the palette open; Apply commits one undoable change, closes the palette and clears the selection highlight. Cancel restores original colors, and unapplied previews are excluded from saves/recovery.
+
 - Open text/fill shade palettes from toolbar icons, with current-color checkmarks, keyboard navigation, a Custom picker and six reusable custom colors.
 
 - Consolidate formatting into one toolbar row, with alignment after fill color. Replace color labels with color-indicating text/bucket icons and hover labels.

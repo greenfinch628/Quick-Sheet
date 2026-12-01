@@ -59,6 +59,7 @@ class App(tk.Tk):
         self.sheet_index = 0
         self.path = None
         self.dirty = False
+        self._selection_visible = True
         self.active = (0, 0)
         self.anchor = (0, 0)
         self._keyboard_end = None
@@ -689,7 +690,7 @@ class App(tk.Tk):
             for r in self.visible_rows:
                 h=self.row_height(r)
                 st=self.sheet.styles.get(address(r,c),{})
-                selected=r1<=r<=r2 and c1<=c<=c2
+                selected=self._selection_visible and r1<=r<=r2 and c1<=c<=c2
                 frozen=self.sheet.table and r==0
                 bg='#deebff' if selected else st.get('background','#eef3f8' if frozen else 'white')
                 cv.create_rectangle(x,y,x+w,y+h,fill=bg,outline='#e1e6ec')
@@ -706,7 +707,7 @@ class App(tk.Tk):
                     ax=x+w-self.DROPDOWN_WIDTH/2; ay=y+h/2
                     cv.create_line(x+w-self.DROPDOWN_WIDTH,y+5,x+w-self.DROPDOWN_WIDTH,y+h-5,fill='#ccd5df')
                     cv.create_polygon(ax-4,ay-2,ax+4,ay-2,ax,ay+3,fill='#192c3b',tags=('header_dropdown',f'dropdown_{c}'))
-                if (r,c)==self.active: cv.create_rectangle(x+1,y+1,x+w-1,y+h-1,outline='#2563eb',width=2)
+                if self._selection_visible and (r,c)==self.active: cv.create_rectangle(x+1,y+1,x+w-1,y+h-1,outline='#2563eb',width=2)
                 y+=h
             x+=w; c+=1
         self.render_fonts=fonts
@@ -726,12 +727,14 @@ class App(tk.Tk):
                         if isinstance(val,(int,float)): nums.append(val)
                     except Exception: pass
         self.status.config(text=f'{address(r1,c1)}:{address(r2,c2)}    |    Numbers: {len(nums)}    Sum: {sum(nums):g}    |    Enter to edit · Ctrl+D fill down · Ctrl+R fill right')
+        if not self._selection_visible: self.status.config(text='No cells selected · Click a cell to select')
         count=max(200,self.sheet.extent()[0]+50)
         self.vscroll.set(self.top/count,min(1,(self.top+len(self.visible_rows))/count))
         self.hscroll.set(self.left/100,min(1,c/100))
         self.selection_drag.draw()
 
     def select(self,r,c,extend=False):
+        self._selection_visible = True
         if self._decimal_dirty: self.format_decimals()
         self._header_axis=None
         self.active=(max(0,r),max(0,c))
@@ -961,6 +964,8 @@ class App(tk.Tk):
 
     def edit(self,initial=None):
         if self.editor: return
+        self._selection_visible = True
+        self.draw()
         r,c=self.active
         if self._keyboard_end is not None:
             self.reveal_cell(r,c)
@@ -1144,20 +1149,48 @@ class App(tk.Tk):
             self.apply_style(font_size=value)
         return 'break'
 
-    def cell_color(self, key):
-        self.finish_edit()
-        current = self.sheet.style(*self.active).get(key,'#192c3b' if key=='foreground' else '#ffffff')
+    def dismiss_color_palette(self):
         previous = getattr(self,'color_palette',None)
         if previous is not None and previous.winfo_exists(): previous.destroy()
+
+    def cell_color(self, key):
+        self.dismiss_color_palette()
+        self.finish_edit()
+        current = self.sheet.style(*self.active).get(key,'#192c3b' if key=='foreground' else '#ffffff')
+        a,b,d,f = self.bounds()
+        originals = {address(r,c):dict(self.sheet.styles[address(r,c)]) if address(r,c) in self.sheet.styles else None
+                     for r in range(a,d+1) for c in range(b,f+1)}
+        visible = self._selection_visible
+        def restore():
+            for cell,style in originals.items():
+                if style is None: self.sheet.styles.pop(cell,None)
+                else: self.sheet.styles[cell] = dict(style)
+        def redraw():
+            if self.canvas.winfo_exists():
+                self.update_format_controls()
+                self.draw()
+        def preview(color):
+            for cell in originals: self.sheet.styles.setdefault(cell,{})[key] = color
+            self._selection_visible = False
+            redraw()
+        def cancel():
+            restore()
+            self._selection_visible = visible
+            redraw()
         def choose(color, custom):
+            restore()  # Take the undo checkpoint before any preview colors.
+            self.apply_style(**{key:color})
+            self.anchor = self.active
+            self._keyboard_end = None
+            self._selection_visible = False
+            self.draw()
             if custom:
                 history = self.store.prefs().get('custom_colors',[])
                 try: self.store.change_preferences({'custom_colors':list(dict.fromkeys([color]+history))[:6]})
                 except OSError as error: self.dialogs.showerror('Could not remember custom color',str(error))
-            self.apply_style(**{key:color})
         anchor = self.text_color_button if key=='foreground' else self.fill_color_button
         self.color_palette = self.dialogs.color_palette(anchor,'Text color' if key=='foreground' else 'Fill color',
-                                                       current,self.store.prefs().get('custom_colors',[]),choose)
+                                                       current,self.store.prefs().get('custom_colors',[]),choose,preview,cancel)
 
     def apply_style(self, **changes):
         self.finish_edit()
@@ -1460,6 +1493,7 @@ class App(tk.Tk):
         self._preferences_timer = self.after(1000, self.poll_preferences)
 
     def persist_session(self, discard=False, closed=False):
+        self.dismiss_color_palette()
         self.update_idletasks()
         self.settle_worksheet()
         maximized = self.state() == 'zoomed'
@@ -1703,6 +1737,7 @@ class App(tk.Tk):
         if path: self.open_path(path)
 
     def save(self,save_as=False):
+        self.dismiss_color_palette()
         self.finish_edit()
         path=self.path if not save_as else None
         if not path:
@@ -1739,6 +1774,7 @@ class App(tk.Tk):
             except Exception as error: self.dialogs.showerror('Could not export CSV',str(error))
 
     def destroy(self):
+        self.dismiss_color_palette()
         if hasattr(self, '_preferences_timer'):
             self.after_cancel(self._preferences_timer)
         super().destroy()
