@@ -2,6 +2,8 @@
 
 ## 1.5.1 — 2026-12-01
 
+- Ship the accepted Windows 1.5.1 installer, Fedora 44 RPM, and Ubuntu 26.04 DEB with SHA-256 checksums. Application and packaging source is unchanged from the Windows- and Fedora-accepted commit `4da7474`.
+
 - Show recent files and New Sheet on standard launch. File associations open the selected workbook directly, and the New Window action starts a blank workbook.
 - Save workbook edits explicitly. Closing or replacing a modified workbook offers Save, Discard, and Cancel.
 - Preserve existing workbooks, preferences, recent-file history, and drag-and-drop opening.
