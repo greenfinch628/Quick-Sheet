@@ -57,19 +57,13 @@ package was modified. Existing repository metadata has no detached signing
 procedure; RPM signature verification remains enabled. DNF sees revision 3 for
 both Fedora release directories and selects 1.6.0-3.fc44 as Scopuli's upgrade.
 
-**Scopuli final upgrade is outstanding.** Installed version is still
-`quick-sheet-1.6.0-2.fc44.noarch`, containing the accepted marker. This execution
-process has no-new-privileges and `sudo` cannot elevate; existing SSH credentials
-also do not permit connecting back to Scopuli. In a normal Scopuli terminal,
-close Quick-Sheet normally and run:
-
-```sh
-sudo dnf --repo=scopuli --refresh upgrade quick-sheet
-rpm -q quick-sheet
-```
-
-Expected result: `quick-sheet-1.6.0-3.fc44.noarch`. Check installed startup,
-Help > About 1.6.0 and the blue tab marker; retain preferences and workbooks.
+Scopuli upgrade is complete. Bob ran the privileged DNF upgrade from the
+published repository in a normal terminal. Independent verification reports
+`quick-sheet-1.6.0-3.fc44.noarch`; `rpm -V quick-sheet` reports no differences.
+The installed `/usr/share/quick-sheet` application passed startup/About version
+and visible tab marker checks with disposable state. Settings/workbooks were not
+used or modified by those checks. The earlier no-new-privileges restriction was
+resolved by Bob performing the host transaction.
 
 Nauvoo native installer:
 `C:/Users/rczys/Documents/ChatGPT/Mini-Spreadsheet/Quick-Sheet/windows-build/release/Quick-Sheet-Setup-1.6.0-r2.exe`.
@@ -120,7 +114,6 @@ are retained at `C:/Users/rczys/quick-sheet-*160*`; the state backup is
 
 ## Remaining release completion checks
 
-- Finish Scopuli's privileged upgrade and installed visual checks above.
 - Inspect installed Windows About, application icon and tab marker visually.
 - GitHub tag workflow and release-download verification results are recorded in
   RELEASE-1.6.0-PUBLICATION.md with the final synchronization evidence.

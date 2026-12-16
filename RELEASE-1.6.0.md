@@ -34,6 +34,7 @@ The v1.6.0 tag triggers the Windows build workflow. That workflow only uploads a
 CI artifact; it does not create a GitHub Release. Publish the verified native
 Nauvoo installer with the Linux packages and final checksums.
 
-Scopuli package installation requires a normal privileged host terminal because
-this tool process has no-new-privileges. Do not report installation as complete
-without checking the installed revision. Native Windows checks require Nauvoo.
+Scopuli final package installation is complete: Bob ran the privileged host
+transaction, and revision 3 plus installed startup/About/tab marker checks were
+verified. Native Windows installation/startup is also complete; see the results
+document for the remaining installed visual inspection.
