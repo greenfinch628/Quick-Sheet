@@ -87,6 +87,39 @@ class TextSheetTests(unittest.TestCase):
         self.assertTrue(a.canvas.winfo_ismapped()); self.assertTrue(a.formula.winfo_ismapped())
         self.assertEqual(a.active,(4,2)); self.assertEqual(a.menubar.entrycget('Format','state'),'normal')
 
+    def test_tab_drop_marker(self):
+        a=self.a
+        a.new_text_sheet()
+        a.update()
+        tabs=a.tabs
+        marker=a._tab_marker
+        y=tabs.nametowidget(tabs.select()).winfo_y()//2
+        def send(event,x):
+            tabs.event_generate(event,x=x,y=y)
+            a.update()
+        def edges():
+            return [next(x for x in range(tabs.winfo_width()) if a.tab_at(x,y)==i)
+                    for i in range(3)]
+        first,second,plus=edges()
+        send('<ButtonPress-1>',second+8)
+        send('<B1-Motion>',first+8)
+        self.assertTrue(marker.winfo_ismapped())
+        self.assertAlmostEqual(marker.winfo_rootx()-tabs.winfo_rootx(),first,delta=2)
+        send('<ButtonRelease-1>',first+8)
+        self.assertFalse(marker.winfo_ismapped())
+        self.assertEqual(a.sheet_index,0)
+        first,second,plus=edges()
+        send('<ButtonPress-1>',first+8)
+        for x in (second+8,plus+5):
+            send('<B1-Motion>',x)
+            self.assertTrue(marker.winfo_ismapped())
+            self.assertEqual(marker.winfo_rootx()-tabs.winfo_rootx()+2,plus)
+        send('<B1-Motion>',tabs.winfo_width()-5)
+        self.assertFalse(marker.winfo_ismapped())
+        send('<ButtonRelease-1>',second+8)
+        self.assertEqual(a.sheet_index,1)
+        self.assertTrue(a.is_text())
+
     def test_conversion_guards(self):
         a=self.a; name=a.worksheets[0]['name']
         self.assertEqual(a.conversion_reason(),''); a.convert_sheet(); self.assertTrue(a.is_text())

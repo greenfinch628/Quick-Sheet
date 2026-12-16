@@ -3,7 +3,7 @@ AppId=com.greenfinch628.QuickSheet
 AppName=Quick-Sheet
 AppVersion={#AppVersion}
 AppPublisher=Quick-Sheet
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}.{#BuildRevision}
 DefaultDirName={localappdata}\Programs\Quick-Sheet
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -12,7 +12,7 @@ DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\Quick-Sheet.exe
 SetupIconFile=..\assets\Quick-Sheet.ico
 OutputDir=..\windows-build\release
-OutputBaseFilename=Quick-Sheet-Setup-{#AppVersion}
+OutputBaseFilename=Quick-Sheet-Setup-{#AppVersion}-r{#BuildRevision}
 WizardStyle=modern
 ChangesAssociations=yes
 

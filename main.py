@@ -197,8 +197,11 @@ class App(TextSheets, tk.Tk):
         self.tabs.bind('<Double-Button-1>', lambda e: self.rename_worksheet())
         self.tabs.bind('<Button-3>', self.worksheet_menu)
         self.tabs.bind('<ButtonPress-1>', self.tab_press)
+        self.tabs.bind('<B1-Motion>', self.tab_motion)
+        self.tabs.bind('<Leave>', lambda e: self._tab_marker.place_forget())
         self.tabs.bind('<ButtonRelease-1>', self.tab_release)
         self._tab_drag = None
+        self._tab_marker = tk.Frame(self, background='#0067d9', borderwidth=0)
         self.rebuild_tabs()
         self.status = ttk.Label(self, padding=8)
         self.status.pack(fill='x')
@@ -279,6 +282,8 @@ class App(TextSheets, tk.Tk):
         self.store_worksheet()
 
     def rebuild_tabs(self):
+        self._tab_marker.place_forget()
+        self._tab_drag = None
         for tab in self.tabs.tabs():
             widget = self.nametowidget(tab)
             self.tabs.forget(tab)
@@ -398,18 +403,52 @@ class App(TextSheets, tk.Tk):
         try: menu.tk_popup(event.x_root,event.y_root)
         finally: menu.grab_release()
 
+    def tab_at(self, x, y):
+        try: return self.tabs.index('@%s,%s' % (x,y))
+        except tk.TclError: return None
+
     def tab_press(self, event):
-        try: self._tab_drag=self.tabs.index('@%s,%s' % (event.x,event.y))
-        except tk.TclError: self._tab_drag=None
+        self._tab_marker.place_forget()
+        self._tab_drag = self.tab_at(event.x, event.y)
+
+    def tab_target(self, event):
+        source = self._tab_drag
+        if source is None or source >= len(self.worksheets): return None
+        target = self.tab_at(event.x, event.y)
+        if target is None: return None
+        target = min(target, len(self.worksheets)-1)
+        return target if target != source else None
+
+    def tab_motion(self, event):
+        target = self.tab_target(event)
+        if target is None:
+            self._tab_marker.place_forget()
+            return
+        # Removing the source shifts later tabs left. Mark the boundary
+        # after the target when moving right, before it when moving left.
+        boundary = target + int(target > self._tab_drag)
+        # ttk.Notebook has no tab bounding boxes. Find the boundary using
+        # the theme's hit testing, including the + tab at the far end.
+        left, right = 0, self.tabs.winfo_width()
+        height = self.tabs.nametowidget(self.tabs.select()).winfo_y()
+        y = height // 2
+        while left < right:
+            mid = (left + right) // 2
+            index = self.tab_at(mid, y)
+            if index is not None and index < boundary:
+                left = mid + 1
+            else:
+                right = mid
+        self._tab_marker.place(in_=self.tabs, x=max(0,left-2), y=0,
+                               width=4, height=height)
+        self._tab_marker.lift()
 
     def tab_release(self, event):
         source=self._tab_drag
+        target=self.tab_target(event)
+        self._tab_marker.place_forget()
         self._tab_drag=None
-        try: target=self.tabs.index('@%s,%s' % (event.x,event.y))
-        except tk.TclError: return
-        if source is None or source>=len(self.worksheets): return
-        target=min(target,len(self.worksheets)-1)
-        if source==target: return
+        if target is None: return
         self.settle_worksheet()
         selected=self.worksheets[self.sheet_index]
         self.worksheets.insert(target,self.worksheets.pop(source))

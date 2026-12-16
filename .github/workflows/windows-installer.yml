@@ -36,5 +36,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Quick-Sheet-Setup-${{ steps.package.outputs.version }}
-          path: windows-build/release/Quick-Sheet-Setup-${{ steps.package.outputs.version }}.exe*
+          path: windows-build/release/Quick-Sheet-Setup-${{ steps.package.outputs.version }}-r*.exe*
           if-no-files-found: error

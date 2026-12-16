@@ -1,5 +1,6 @@
 param(
     [string]$Python = 'python',
+    [ValidateRange(1,65535)][int]$BuildRevision = 2,
     [string]$InnoCompiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 )
 
@@ -21,6 +22,8 @@ try {
         throw "Tag $env:GITHUB_REF_NAME does not match VERSION $version"
     }
 
+    $name = "Quick-Sheet-Setup-$version-r$BuildRevision.exe"
+    if (Test-Path "windows-build/release/$name") { throw "Refusing to overwrite existing installer: $name" }
     $repoRoot = (Get-Location).Path
     & $pythonCommand -m PyInstaller --noconfirm --clean --windowed --onedir --name Quick-Sheet `
         --collect-all tkinterdnd2 --icon "$repoRoot/assets/Quick-Sheet.ico" --add-data "$repoRoot/VERSION:." `
@@ -28,10 +31,9 @@ try {
         --distpath windows-build/dist --workpath windows-build/work --specpath windows-build main.py
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed with exit $LASTEXITCODE" }
 
-    & $innoCommand "/DAppVersion=$version" packaging/Quick-Sheet.iss
+    & $innoCommand "/DAppVersion=$version" "/DBuildRevision=$BuildRevision" packaging/Quick-Sheet.iss
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit $LASTEXITCODE" }
 
-    $name = "Quick-Sheet-Setup-$version.exe"
     $installer = Get-Item "windows-build/release/$name"
     if ($installer.Length -le 0) { throw "Installer is empty: $name" }
     $hash = (Get-FileHash -Algorithm SHA256 $installer.FullName).Hash.ToLowerInvariant()

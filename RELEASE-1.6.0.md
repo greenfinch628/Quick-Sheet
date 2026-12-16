@@ -1,76 +1,39 @@
-# Quick-Sheet 1.6.0 — Stage 1 Linux release
+# Quick-Sheet 1.6.0 — final release consolidation
 
-Release date: 2026-12-15. Bob accepted all completed Fedora functionality and
-fixes. The minor version moves from 1.5.2 to 1.6.0 for text worksheets and the
-new import/AutoFit features. Linux package revision restarts at 1.
+Bob accepted Fedora and Windows functionality. Final source adds the accepted
+blue worksheet insertion marker and the Windows UTF-8 test fixture correction.
+Application version remains 1.6.0. RPM revision 2 was installed locally before
+consolidation, so the next RPM revision is 3; DEB revision is 2. Windows installer
+build revision 2 uses a unique filename and file version 1.6.0.2 for upgrades.
 
-Starting branch: `codex/settings-session-persistence`; starting commit:
-`6caba0391c47f2cb7e5153a8e20667340696b678`. The accepted edits were already
-uncommitted on this branch. They are included with the release metadata,
-packaging manifest, artifacts and Windows handoff in the Stage 1 release commit.
-Use `git log -1` on the synchronized branch for its exact hash.
+All final builds must use the source commit introducing this document. The final
+artifact commit records that exact source hash in RELEASE-1.6.0-RESULTS.md.
+Earlier packages, installers and historical tags are retained. README.md is
+unchanged; screenshots remain a separate work order.
 
-## Artifacts and verification
+## Final artifact names
 
-- `packages/fedora-44/quick-sheet-1.6.0-1.fc44.noarch.rpm`
-- `packages/fedora-45/quick-sheet-1.6.0-1.fc45.noarch.rpm`
-- `packages/ubuntu-26.04/quick-sheet_1.6.0-1ubuntu26.04.1_all.deb`
-- `packages/SHA256SUMS-1.6.0` records checksums of the local unsigned build outputs.
+- packages/fedora-44/quick-sheet-1.6.0-3.fc44.noarch.rpm
+- packages/fedora-45/quick-sheet-1.6.0-3.fc45.noarch.rpm (locally retained, ignored)
+- packages/ubuntu-26.04/quick-sheet_1.6.0-2ubuntu26.04.1_all.deb
+- packages/windows/Quick-Sheet-Setup-1.6.0-r2.exe
+- packages/SHA256SUMS-1.6.0-final and its detached signature
 
-Fedora 44 RPM and DEB used the existing packaging scripts; the DEB used the
-existing Ubuntu 26.04 builder. Fedora 45 used the existing Fedora 45 container
-image and the same packaging/build.py RPM procedure. Runtime source lists now
-include text_sheets.py and native_menu_focus.py. Previous local release packages
-and checksums are retained. As before, Fedora 44/DEB packages are tracked in Git;
-Fedora 45 packages remain locally retained under the existing ignore rule.
+RPMs use the existing Scopuli signing identity; the DEB and checksum manifest use
+that identity for detached signatures. Final checksums refer to signed RPM files.
+See the results document for observed verification and installation outcomes.
 
-Verification reused the successful accepted feature/focus checks instead of
-rerunning unrelated tests. Stage 1 ran all five test_release checks (passed),
-verified RPM identities/digests and DEB control metadata, and compared every
-packaged runtime source with the accepted source. Both extracted Fedora 44 RPM
-and DEB payloads launched with About/runtime version 1.6.0 and passed a disposable
-mixed-workbook save/reopen check, retaining literal notes, formulas and widths.
-Fedora 45 runtime sources match those validated payloads. The diff whitespace
-check and new artifact checksum checks passed. No native Windows test is implied.
+## Publication and validation
 
-## Private YUM publication
+Preserve existing live RPM versions when publishing: the standard publisher
+retains only two, so archive/restore older Quick-Sheet RPMs and regenerate metadata.
+No unrelated packages are changed. Reuse previous acceptance testing, checking
+packaging, startup, About and the tab marker after the final builds.
 
-Both RPMs were published with the existing scopuli-rpm-publish helper, run as
-the repository-owning user without root. Live RPM copies have valid signatures;
-DNF refreshed metadata and found 1.6.0-1 for Fedora 44 and Fedora 45. The publisher
-keeps the two newest live versions per application/architecture (now 1.5.2 and
-1.6.0); historical local/Git artifacts were preserved. Signed repository copies
-have different file checksums from the local unsigned outputs, by design.
+The v1.6.0 tag triggers the Windows build workflow. That workflow only uploads a
+CI artifact; it does not create a GitHub Release. Publish the verified native
+Nauvoo installer with the Linux packages and final checksums.
 
-Published locations:
-
-- `/srv/rpm-repo/fedora-44/x86_64/quick-sheet-1.6.0-1.fc44.noarch.rpm`
-- `/srv/rpm-repo/fedora-45/x86_64/quick-sheet-1.6.0-1.fc45.noarch.rpm`
-
-## Scopuli installation
-
-Installation is pending a privileged host command. This tool session has the
-no-new-privileges flag set, so sudo cannot elevate, and the tool policy rejected
-an escalation request. The installed package remains 1.5.2-2.fc44 at this stage;
-this is an execution-environment blocker, not an RPM or repository failure.
-Bob was asked to close Quick-Sheet and run in a normal Scopuli terminal:
-
-```sh
-sudo dnf --repo=scopuli --refresh upgrade quick-sheet
-rpm -q quick-sheet
-```
-
-The expected installed result is `quick-sheet-1.6.0-1.fc44.noarch`. Verify the
-installed About version is 1.6.0. Publication and source synchronization do not
-imply that this privileged installation has completed.
-
-## Git and Windows stage
-
-The release commit is pushed to the existing branch on GitHub and Gitea, with
-remote branch hashes checked for equality. The final tree must be clean. No
-version tag is pushed in Stage 1 because the existing tag workflow would build a
-Windows installer; creation/testing is explicitly deferred to Nauvoo. No GitHub
-release or Windows 1.6.0 artifact was created in this stage.
-
-See WINDOWS-HANDOFF.md for native Windows tests, Fedora/Windows mixed-workbook
-exchange, Python 3.13/PyInstaller/Inno Setup build and upgrade installation checks.
+Scopuli package installation requires a normal privileged host terminal because
+this tool process has no-new-privileges. Do not report installation as complete
+without checking the installed revision. Native Windows checks require Nauvoo.

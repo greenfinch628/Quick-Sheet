@@ -8,7 +8,10 @@
 - Use workbook format version 2 for mixed text/spreadsheet workbooks so older readers reject them safely. Keep spreadsheet-only saves at version 1; reject unsupported worksheet types and non-native mixed-workbook saves.
 - Give Save/Discard/Cancel more vertical padding and make Tk file choosers taller.
 - Close native X11 menus when another application gains focus, including when it covers the dropdown. Release menu grabs and clear highlights without activating Quick-Sheet; preserve submenu navigation and Windows native handling.
-- Bob accepted all completed functionality and fixes on Fedora. Include both new runtime modules in Linux packages. Windows testing and installer creation remain deferred to Nauvoo; no Windows 1.6.0 installer is included in this stage.
+- Bob accepted the completed Fedora and Windows functionality. Include both new runtime modules in the release packages.
+- Show a blue insertion marker while dragging worksheet tabs, including moves beside text sheets and the new-sheet tab. Hide it on release or leaving the tabs.
+- Make the delimited-import test fixture explicitly UTF-8 with unchanged line endings for Windows.
+- Final replacement packages use RPM revision 3 (revision 2 was installed locally) and DEB revision 2; retain earlier artifacts.
 
 ## 1.5.2 - 2026-12-01
 

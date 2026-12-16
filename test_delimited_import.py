@@ -23,7 +23,7 @@ class ImportTests(unittest.TestCase):
         original.set(0,0,'=1+2'); original.styles['A1']={'bold':True}; a.changed()
         a.path=str(self.root/'book.qsheet')
         csv=self.root/'files.CSV'; tsv=self.root/'files.tsv'; bad=self.root/'bad.csv'
-        csv.write_text('\ufeffhead,,"quoted,comma"\n"multi\nline",é,"escaped ""quote"""')
+        csv.write_text('\ufeffhead,,"quoted,comma"\n"multi\nline",é,"escaped ""quote"""',encoding='utf-8',newline='')
         tsv.write_text('first\t"quoted\ttab"\n1\t2'); bad.write_text('"unterminated')
         errors=self.run_import([csv,bad,self.root/'missing.csv',tsv])
         self.assertEqual([x['name'] for x in a.worksheets],['files','files (2)','files (3)'])
