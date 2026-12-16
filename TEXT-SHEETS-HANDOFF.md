@@ -1,5 +1,9 @@
 # Text sheets — Fedora accepted 2026-12-15
 
+Status: the feature acceptance described below is complete on Fedora and Windows.
+Final release evidence and outstanding installation checks are recorded in
+RELEASE-1.6.0-RESULTS.md. The original checklist below is retained as history.
+
 Implementation-stage record. All functionality is Fedora accepted and included
 in 1.6.0. See RELEASE-1.6.0.md and WINDOWS-HANDOFF.md for the release baseline.
 

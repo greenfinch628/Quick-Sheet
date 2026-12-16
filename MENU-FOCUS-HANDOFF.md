@@ -1,5 +1,9 @@
 # Native menu focus dismissal — Fedora accepted
 
+Status: the feature acceptance described below is complete on Fedora and Windows.
+Final release evidence and outstanding installation checks are recorded in
+RELEASE-1.6.0-RESULTS.md. The original checklist below is retained as history.
+
 Target: `/home/rczys/Applications/quick-sheet` on Scopuli.
 Starting branch: `codex/settings-session-persistence`; commit `6caba03`.
 The tree already contained accepted import/AutoFit, text-sheet and dialog sizing
