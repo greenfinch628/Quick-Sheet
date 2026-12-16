@@ -13,14 +13,14 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = (ROOT / 'VERSION').read_text().strip()
 if not re.fullmatch(r'\d+\.\d+\.\d+', VERSION):
     raise SystemExit('VERSION must contain a numeric major.minor.patch version')
-PACKAGE_REVISION = 2
+PACKAGE_REVISION = 1
 OS_RELEASE = platform.freedesktop_os_release()
 FEDORA = OS_RELEASE.get('VERSION_ID', '44') if OS_RELEASE.get('ID') == 'fedora' else '44'
 RPM_RELEASE = f'{PACKAGE_REVISION}.fc{FEDORA}'
 DEB_RELEASE = f'{PACKAGE_REVISION}ubuntu26.04.1'
 ID = 'com.greenfinch628.QuickSheet'
 SOURCES = ['main.py', 'app_info.py', 'context_menu.py', 'dialogs.py', 'fileio.py',
-           'session_storage.py', 'formulas.py', 'move_refs.py', 'selection_drag.py', 'sheet.py', 'VERSION']
+           'native_menu_focus.py', 'text_sheets.py', 'session_storage.py', 'formulas.py', 'move_refs.py', 'selection_drag.py', 'sheet.py', 'VERSION']
 
 
 def run(*args, **kwargs):

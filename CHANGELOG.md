@@ -1,5 +1,15 @@
 # Release history
 
+## 1.6.0 — 2026-12-15
+
+- Import CSV and TSV files together into uniquely named tabs in the active workbook, preserving existing sheets, edits and save paths. Validate files individually and summarize failures without partial tabs; support BOM, Unicode, quoting, empty fields and multiline values.
+- AutoFit individual or consecutive columns from header boundaries or the header context menu, using displayed results and actual fonts. Group width changes into one undo action and preserve saved widths. Add a persistent import AutoFit preference, enabled by default. Non-consecutive Ctrl-click column selection remains deferred.
+- Keep plain-text Notes beside spreadsheet tabs, with literal Unicode/tabs/line breaks, wrapping, clipboard commands, scoped Find/Replace and independent undo. Support existing tab management and guarded conversion of empty tabs. Ctrl+S saves the whole workbook from either type.
+- Use workbook format version 2 for mixed text/spreadsheet workbooks so older readers reject them safely. Keep spreadsheet-only saves at version 1; reject unsupported worksheet types and non-native mixed-workbook saves.
+- Give Save/Discard/Cancel more vertical padding and make Tk file choosers taller.
+- Close native X11 menus when another application gains focus, including when it covers the dropdown. Release menu grabs and clear highlights without activating Quick-Sheet; preserve submenu navigation and Windows native handling.
+- Bob accepted all completed functionality and fixes on Fedora. Include both new runtime modules in Linux packages. Windows testing and installer creation remain deferred to Nauvoo; no Windows 1.6.0 installer is included in this stage.
+
 ## 1.5.2 - 2026-12-01
 
 - Launch without a file to open a blank, untitled workbook with one worksheet.

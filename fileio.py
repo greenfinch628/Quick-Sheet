@@ -16,9 +16,19 @@ def read_sheet(path):
     if ext=='.mini': return Sheet.from_data(json.loads(path.read_text(encoding='utf-8-sig')))
     sheet=Sheet()
     if ext in ('.csv','.tsv'):
+        if path.stat().st_size > 32*1024*1024:
+            raise ValueError('Delimited file exceeds the 32 MiB import limit')
+        count=0
         with path.open(encoding='utf-8-sig',newline='') as stream:
-            for r,row in enumerate(csv.reader(stream,delimiter='\t' if ext=='.tsv' else ',')):
-                for c,value in enumerate(row): sheet.set(r,c,value)
+            try:
+                for r,row in enumerate(csv.reader(stream,delimiter='\t' if ext=='.tsv' else ',',strict=True)):
+                    count += len(row)
+                    if count > 1000000 or r >= 1000000:
+                        raise ValueError('Delimited file exceeds the 1,000,000 cell/row import limit')
+                    for c,value in enumerate(row):
+                        if value: sheet.cells[address(r,c)]=value
+            except csv.Error as error:
+                raise ValueError(f'Malformed or oversized delimited data: {error}') from error
         return sheet
     if ext!='.xlsx': raise ValueError('Use .mini, .csv, .tsv, or .xlsx')
     ox=excel_module(); wb=ox.load_workbook(path,data_only=False)
@@ -95,7 +105,7 @@ def write_sheet(sheet,path):
 
 def validate_workbook(data):
     """Validate the versioned native envelope before changing application state."""
-    if not isinstance(data, dict) or data.get('format') != 'quick-sheet-workbook' or data.get('version') != 1:
+    if not isinstance(data, dict) or data.get('format') != 'quick-sheet-workbook' or data.get('version') not in (1,2):
         raise ValueError('Unsupported Quick-Sheet workbook format or version')
     items=data.get('worksheets')
     if not isinstance(items,list) or not items:
@@ -109,7 +119,15 @@ def validate_workbook(data):
             raise ValueError('Invalid or duplicate worksheet name')
         names.add(name.casefold())
         if not isinstance(item.get('sheet'),dict): raise ValueError('Invalid worksheet data')
-        Sheet.from_data(item['sheet'])
+        kind=item.get('type','spreadsheet')
+        payload=item['sheet']
+        if kind not in ('spreadsheet','text'): raise ValueError('Unsupported worksheet type')
+        if kind=='text':
+            if data['version']!=2 or payload.get('type')!='text' or not isinstance(payload.get('text'),str):
+                raise ValueError('Invalid text worksheet data')
+        else:
+            if payload.get('type','spreadsheet')!='spreadsheet': raise ValueError('Unsupported worksheet data type')
+            Sheet.from_data(payload)
     active=data.get('active',0)
     if type(active) is not int or not 0<=active<len(items):
         raise ValueError('Invalid active worksheet')

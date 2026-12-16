@@ -97,7 +97,7 @@ class WorkbookTests(unittest.TestCase):
     def test_invalid_envelopes(self):
         a=self.app
         data=a.workbook_data()
-        for key,value in [('version',2),('active',100),('worksheets',[])]:
+        for key,value in [('version',3),('active',100),('worksheets',[])]:
             with self.assertRaises(ValueError): validate_workbook(dict(data,**{key:value}))
         data['worksheets']*=2
         with self.assertRaises(ValueError): validate_workbook(data)

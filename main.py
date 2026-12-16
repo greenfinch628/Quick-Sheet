@@ -10,15 +10,17 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, font, simpledialog, colorchooser
 from app_info import APP_NAME, VERSION, WINDOW_CLASS, default_state_path
 from sheet import Sheet, address, coordinates
+from text_sheets import TextSheet, TextSheets
 from formulas import translate
 from fileio import read_sheet, write_sheet, read_workbook, write_workbook, validate_workbook
 from dialogs import Dialogs, SizeDialog, SearchableFontSelector, Tooltip
 from context_menu import ContextMenu
+from native_menu_focus import NativeMenuFocus
 from selection_drag import SelectionDrag
 import re
 
 
-class App(tk.Tk):
+class App(TextSheets, tk.Tk):
     W, H, GUTTER = 125, 28, 52
     HEADER_BG = '#dce4ed'
     DROPDOWN_WIDTH = 24
@@ -186,6 +188,9 @@ class App(tk.Tk):
         self.hscroll.grid(row=1, column=0, sticky='ew')
         frame.rowconfigure(0, weight=1)
         frame.columnconfigure(0, weight=1)
+        self.grid_frame=frame
+        self._spreadsheet_packs=[(widget,widget.pack_info()) for widget in (typography,formatting,formula,frame)]
+        self._text_frames=[]
         self.tabs = ttk.Notebook(self, height=28)
         self.tabs.pack(fill='x')
         self.tabs.bind('<<NotebookTabChanged>>', self.tab_selected)
@@ -233,6 +238,7 @@ class App(tk.Tk):
         for widget in (self.canvas, self.formula):
             widget.bindtags((self._context_key_tag,) + widget.bindtags())
         self.build_menus()
+        self.native_menu_focus=NativeMenuFocus(self)
         self.protocol('WM_DELETE_WINDOW', self.close)
         self.apply_fonts()
         self.select(0,0)
@@ -253,11 +259,16 @@ class App(tk.Tk):
                    'undo_stack', 'redo_stack')
 
     def store_worksheet(self):
+        self.sync_text()
         item = self.worksheets[self.sheet_index]
         item['sheet'] = self.sheet
         item['view'] = {key: getattr(self, key) for key in self.VIEW_FIELDS}
 
     def settle_worksheet(self):
+        if self.is_text():
+            self.hide_context_menu()
+            self.store_worksheet()
+            return
         self.hide_context_menu()
         self.selection_drag.cancel()
         self.finish_resize()
@@ -301,6 +312,8 @@ class App(tk.Tk):
         self.refresh_selection()
         self.draw()
         self.tabs.select(index)
+        if hasattr(self,'search_window') and self.search_window.winfo_exists(): self.search_window.destroy()
+        self.show_sheet_surface()
 
     def unique_sheet_name(self, base='Sheet'):
         names = {item['name'].casefold() for item in self.worksheets}
@@ -311,12 +324,13 @@ class App(tk.Tk):
 
     def add_worksheet(self, duplicate=False):
         self.settle_worksheet()
-        sheet = Sheet.from_data(json.loads(json.dumps(self.sheet.dump()))) if duplicate else self.new_sheet()
-        name = self.unique_sheet_name(self.worksheets[self.sheet_index]['name'] + ' Copy ' if duplicate else 'Sheet')
+        sheet = self.sheet_from_data(json.loads(json.dumps(self.sheet.dump()))) if duplicate else self.new_sheet()
+        base=self.worksheets[self.sheet_index]['name']
+        name = self.unique_sheet_name(base[:22] + ' Copy ' if duplicate else 'Sheet')
         index = self.sheet_index + 1
         self.worksheets.insert(index, dict(name=name, sheet=sheet, view={}))
-        self.select_worksheet(index)
         self.rebuild_tabs()
+        self.select_worksheet(index)
         self.changed()
 
     def rename_worksheet(self):
@@ -340,7 +354,10 @@ class App(tk.Tk):
         name=self.worksheets[self.sheet_index]['name']
         if not self.dialogs.askyesno('Delete worksheet', f'Delete "{name}"? This cannot be undone.'): return
         self.settle_worksheet()
-        self.worksheets.pop(self.sheet_index)
+        removed=self.worksheets.pop(self.sheet_index)
+        if 'text_frame' in removed:
+            self._text_frames.remove(removed['text_frame'])
+            removed['text_frame'].destroy()
         self.sheet_index = min(self.sheet_index, len(self.worksheets)-1)
         # Switch without storing the deleted sheet into its neighbor.
         item=self.worksheets[self.sheet_index]
@@ -360,6 +377,7 @@ class App(tk.Tk):
         self.apply_fonts()
         self.refresh_selection()
         self.draw()
+        self.show_sheet_surface()
 
     def worksheet_menu(self, event):
         try: index=self.tabs.index('@%s,%s' % (event.x,event.y))
@@ -368,6 +386,11 @@ class App(tk.Tk):
         self.select_worksheet(index)
         menu=tk.Menu(self,tearoff=False)
         menu.add_command(label='New worksheet',command=self.add_worksheet)
+        menu.add_command(label='New Text Sheet',command=self.new_text_sheet)
+        reason=self.conversion_reason()
+        menu.add_command(label='Convert to Spreadsheet' if self.is_text() else 'Convert to Text Sheet',
+                         command=self.convert_sheet,state='disabled' if reason else 'normal')
+        if reason: menu.add_command(label='Conversion unavailable: '+reason,state='disabled')
         menu.add_command(label='Rename…',command=self.rename_worksheet)
         menu.add_command(label='Duplicate',command=lambda:self.add_worksheet(True))
         menu.add_command(label='Delete',command=self.delete_worksheet,
@@ -396,8 +419,10 @@ class App(tk.Tk):
 
     def workbook_data(self):
         self.store_worksheet()
-        return {'format':'quick-sheet-workbook', 'version':1, 'active':self.sheet_index,
-                'worksheets':[{'name':item['name'], 'sheet':item['sheet'].dump()}
+        mixed=any(isinstance(item['sheet'],TextSheet) for item in self.worksheets)
+        return {'format':'quick-sheet-workbook', 'version':2 if mixed else 1, 'active':self.sheet_index,
+                'worksheets':[dict(name=item['name'],sheet=item['sheet'].dump(),
+                                   **({'type':'text' if isinstance(item['sheet'],TextSheet) else 'spreadsheet'} if mixed else {}))
                               for item in self.worksheets]}
 
     def load_workbook(self, data, path=None):
@@ -406,9 +431,12 @@ class App(tk.Tk):
                for item in data['worksheets']]
         index=data['active']
         self.load(items[index]['sheet'],path)
+        for frame in self._text_frames: frame.destroy()
+        self._text_frames=[]
         self.worksheets=items
         self.sheet_index=index
         self.rebuild_tabs()
+        self.show_sheet_surface()
 
     def recalculate_clock(self):
         self.draw()
@@ -424,14 +452,15 @@ class App(tk.Tk):
             ('Edit', [('Undo', self.undo, 'Ctrl+Z'), ('Redo', self.redo, 'Ctrl+Y'), None,
                       ('Cut', lambda: self.clipboard_action('cut'), 'Ctrl+X'),
                       ('Copy', lambda: self.clipboard_action('copy'), 'Ctrl+C'),
-                      ('Paste', lambda: self.clipboard_action('paste'), 'Ctrl+V'), None,
+                      ('Paste', lambda: self.clipboard_action('paste'), 'Ctrl+V'),
+                      ('Select All', self.select_all, 'Ctrl+A'), None,
                       ('Fill down', self.fill, 'Ctrl+D'), ('Fill right', lambda: self.fill(True), 'Ctrl+R'),
                       ('Insert rows', lambda: self.structure(0), ''), ('Delete rows', lambda: self.structure(0,True), ''),
                       ('Insert columns', lambda: self.structure(1), ''), ('Delete columns', lambda: self.structure(1,True), '')]),
             ('Search', [('Find…', self.search_dialog, 'Ctrl+F'), ('Find next', self.find_next, 'F3'),
                         ('Find and Replace…', lambda: self.search_dialog(True), 'Ctrl+H')]),
             ('Format', [('Cell Style', self.style_dialog, ''), ('Cell Size', self.size_dialog, '')]),
-            ('Data', [('Import CSV…', self.import_csv, ''), ('Export CSV…', self.export, ''), ('Import TSV…', lambda:self.import_delimited('.tsv'), ''), None,
+            ('Data', [('Import CSV/TSV…', self.import_csv, ''), ('Export CSV…', self.export, ''), ('Import TSV…', lambda:self.import_delimited('.tsv'), ''), None,
                       ('Sort A–Z', lambda: self.sort_column(self.active[1]), ''),
                       ('Sort Z–A', lambda: self.sort_column(self.active[1], True), ''),
                       ('Sort numbers ascending', lambda: self.sort_column(self.active[1], numeric=True), ''),
@@ -462,6 +491,7 @@ class App(tk.Tk):
         def populate_worksheets():
             worksheets_menu.delete(0,'end')
             worksheets_menu.add_command(label='New worksheet',command=self.add_worksheet)
+            worksheets_menu.add_command(label='New Text Sheet',command=self.new_text_sheet)
             worksheets_menu.add_command(label='Rename…',command=self.rename_worksheet)
             worksheets_menu.add_command(label='Duplicate',command=lambda:self.add_worksheet(True))
             worksheets_menu.add_command(label='Delete',command=self.delete_worksheet,
@@ -485,6 +515,8 @@ class App(tk.Tk):
         widget = self.focus_get()
         if isinstance(widget, (tk.Entry, ttk.Entry, tk.Text, ttk.Combobox, ttk.Spinbox)):
             widget.event_generate({'cut':'<<Cut>>', 'copy':'<<Copy>>', 'paste':'<<Paste>>'}[action])
+        elif self.is_text():
+            self.text_editor().event_generate({'cut':'<<Cut>>','copy':'<<Copy>>','paste':'<<Paste>>'}[action])
         else:
             getattr(self, action)()
 
@@ -519,8 +551,8 @@ class App(tk.Tk):
         self.after_idle(self.dismiss_context_if_unfocused)
 
     def dismiss_context_if_unfocused(self):
-        focused = self.focus_get()
-        if focused is None or focused.winfo_toplevel() is not self:
+        focused = str(self.tk.call('focus','-displayof',self._w))
+        if not focused or self.tk.call('winfo','toplevel',focused) != self._w:
             self.hide_context_menu()
             self.selection_drag.cancel()
 
@@ -564,6 +596,8 @@ class App(tk.Tk):
         menu=self.new_context_menu()
         if header is not None:
             labels=('Insert rows above','Insert rows below','Delete rows') if header==0 else ('Insert columns left','Insert columns right','Delete columns')
+            if header==1:
+                menu.add_command(label='AutoFit Column Width',command=self.autofit_columns)
             menu.add_command(label=labels[0],command=lambda:self.structure(header))
             menu.add_command(label=labels[1],command=lambda:self.structure(header,after=True))
             menu.add_command(label=labels[2],command=lambda:self.structure(header,delete=True))
@@ -604,6 +638,7 @@ class App(tk.Tk):
         self.draw()
 
     def undo(self):
+        if self.is_text(): return self.text_undo()
         self.selection_drag.cancel()
         if self.undo_stack:
             self.redo_stack.append(json.dumps(self.sheet.dump()))
@@ -614,6 +649,7 @@ class App(tk.Tk):
             self.changed()
 
     def redo(self):
+        if self.is_text(): return self.text_undo(True)
         self.selection_drag.cancel()
         if self.redo_stack:
             self.undo_stack.append(json.dumps(self.sheet.dump()))
@@ -657,6 +693,7 @@ class App(tk.Tk):
         return self.left
 
     def draw(self):
+        if self.is_text(): return
         if not hasattr(self,'canvas'): return
         cv=self.canvas; cv.delete('all')
         width,height=cv.winfo_width(),cv.winfo_height()
@@ -728,6 +765,7 @@ class App(tk.Tk):
         self.selection_drag.draw()
 
     def select(self,r,c,extend=False):
+        if self.is_text(): return
         self._selection_visible = True
         if self._decimal_dirty: self.format_decimals()
         self._header_axis=None
@@ -737,6 +775,7 @@ class App(tk.Tk):
         self.refresh_selection()
 
     def refresh_selection(self):
+        if self.is_text(): return
         self.cell_label.config(text=address(*self.active))
         self.formula.delete(0,'end')
         self.formula.insert(0,self.sheet.raw(*self.active))
@@ -744,9 +783,11 @@ class App(tk.Tk):
         self.draw()
 
     def align_cells(self, alignment):
+        if self.is_text(): return
         self.apply_style(alignment=alignment)
 
     def update_format_controls(self):
+        if self.is_text(): return
         style=self.sheet.style(*self.active)
         self.fmt.set(style.get('format','General'))
         self.selection_font.set(style.get('font_family',self.sheet.cell_font))
@@ -766,6 +807,43 @@ class App(tk.Tk):
             edge+=self.row_height(row)
             if self.H<=y<edge: return row
         return None
+
+    def autofit_targets(self, column):
+        _,first,_,last=self.bounds()
+        return range(first,last+1) if self._header_axis==1 and first<=column<=last else [column]
+
+    def fitted_widths(self, sheet, columns=None):
+        targets=None if columns is None else set(columns)
+        widths={} if targets is None else {str(c):35 for c in targets}
+        fonts={}
+        for ref in sheet.cells:
+            row,col=coordinates(ref)
+            if targets is not None and col not in targets: continue
+            style=sheet.style(row,col)
+            key=(style.get('font_family',sheet.cell_font),style.get('font_size',sheet.cell_size),
+                 bool(style.get('bold')),bool(style.get('italic')),bool(style.get('underline')))
+            if key not in fonts:
+                family,size,bold,italic,underline=key
+                fonts[key]=font.Font(root=self,family=family,size=size,weight='bold' if bold else 'normal',
+                                     slant='italic' if italic else 'roman',underline=underline)
+            text=sheet.display(row,col)
+            width=max((fonts[key].measure(line) for line in text.splitlines()),default=0)+14
+            if sheet.table and row==0: width+=self.DROPDOWN_WIDTH
+            widths[str(col)]=max(35,widths.get(str(col),35),width)
+        return widths
+
+    def autofit_columns(self, columns=None):
+        if self.is_text(): return
+        self.finish_edit()
+        self.finish_resize()
+        if columns is None:
+            _,first,_,last=self.bounds()
+            columns=range(first,last+1)
+        widths=self.fitted_widths(self.sheet,columns)
+        if all(self.column_width(int(c))==w for c,w in widths.items()): return
+        self.checkpoint()
+        self.sheet.col_widths.update(widths)
+        self.changed()
 
     def resize_handle(self,e):
         if e.y<self.H and e.x>=self.GUTTER:
@@ -818,6 +896,7 @@ class App(tk.Tk):
         return e.x>=x+w-self.DROPDOWN_WIDTH
 
     def click(self,e):
+        if self.is_text(): return
         self.hide_context_menu()
         self.finish_edit()
         self.canvas.focus_set()
@@ -845,6 +924,7 @@ class App(tk.Tk):
                 self.filter_menu(pos[1],e)
 
     def drag(self,e):
+        if self.is_text(): return
         if self.selection_drag.motion(e): return 'break'
         if self.resize_state is not None:
             axis,index,start,original,before,dirty,initial_sheet=self.resize_state
@@ -866,6 +946,12 @@ class App(tk.Tk):
         if pos: self.select(*pos,extend=True)
 
     def double_click(self,e):
+        if self.is_text(): return
+        handle=self.resize_handle(e)
+        if handle and handle[0]==1:
+            self.finish_resize()
+            self.autofit_columns(self.autofit_targets(handle[1]))
+            return 'break'
         self.selection_drag.cancel()
         pos=self.hit(e)
         if pos and self.sheet.table and pos[0]==0 and self.over_dropdown(pos,e):
@@ -936,6 +1022,7 @@ class App(tk.Tk):
             self.select(r,c)
 
     def key(self,e):
+        if self.is_text(): return
         arrows={'Up':(-1,0),'Down':(1,0),'Left':(0,-1),'Right':(0,1)}
         shift=bool(e.state&1)
         control=bool(e.state&4)
@@ -980,6 +1067,7 @@ class App(tk.Tk):
         self.editor.bind('<FocusOut>',lambda e:self.finish_edit())
 
     def finish_edit(self,move=False,cancel=False,horizontal=False,reverse=False):
+        if self.is_text(): return
         if not self.editor: return
         entry=self.editor
         value=entry.get()
@@ -998,6 +1086,7 @@ class App(tk.Tk):
         return 'break'
 
     def formula_commit(self,e=None):
+        if self.is_text(): return
         self.checkpoint()
         self.sheet.set(*self.active,self.formula.get())
         self.changed()
@@ -1006,6 +1095,7 @@ class App(tk.Tk):
         return 'break'
 
     def scroll_y(self,kind,value,unit=None):
+        if self.is_text(): return
         self.hide_context_menu()
         self.finish_edit()
         count=max(200,self.sheet.extent()[0]+50)
@@ -1013,12 +1103,14 @@ class App(tk.Tk):
         self.draw()
 
     def scroll_x(self,kind,value,unit=None):
+        if self.is_text(): return
         self.hide_context_menu()
         self.finish_edit()
         self.left=max(0,min(99,int(float(value)*100) if kind=='moveto' else self.left+int(value)))
         self.draw()
 
     def format_cells(self):
+        if self.is_text(): return
         self.finish_edit()
         if self._decimal_dirty: self.format_decimals()
         self.checkpoint()
@@ -1034,6 +1126,7 @@ class App(tk.Tk):
         self._decimal_after=self.after(300,self.format_decimals)
 
     def format_decimals(self,event=None):
+        if self.is_text(): return
         if self._decimal_after is not None:
             self.after_cancel(self._decimal_after); self._decimal_after=None
         if not self._decimal_dirty: return
@@ -1052,6 +1145,7 @@ class App(tk.Tk):
         return 'break' if event and event.type==tk.EventType.KeyPress else None
 
     def insert_function(self,name):
+        if self.is_text(): return
         self.finish_edit()
         name=name.upper()
         if name=='AUTOSUM': return self.activate_autosum()
@@ -1101,6 +1195,7 @@ class App(tk.Tk):
         return 'break'
 
     def clear_sheet(self):
+        if self.is_text(): return
         if self._decimal_dirty: self.format_decimals()
         self.finish_edit()
         self.checkpoint()
@@ -1121,6 +1216,7 @@ class App(tk.Tk):
                          slant='italic' if italic else 'roman',underline=underline)
 
     def apply_cell_font(self, event=None):
+        if self.is_text(): return
         canonical = {name.casefold():name for name in self.font_families}
         value = canonical.get(self.selection_font.get().casefold())
         if value is None:
@@ -1130,6 +1226,7 @@ class App(tk.Tk):
         return 'break'
 
     def apply_cell_size(self, event=None, quiet=False):
+        if self.is_text(): return
         try:
             value = int(self.selection_size.get())
             if not 1 <= value <= 200: raise ValueError()
@@ -1187,6 +1284,7 @@ class App(tk.Tk):
                                                        current,self.store.prefs().get('custom_colors',[]),choose,preview,cancel)
 
     def apply_style(self, **changes):
+        if self.is_text(): return
         self.finish_edit()
         if self.focus_get()==self.formula: self.formula_commit()
         a,b,d,f=self.bounds()
@@ -1225,6 +1323,7 @@ class App(tk.Tk):
         return self.size_window
 
     def sum_above(self,row,col):
+        if self.is_text(): return
         self.finish_edit()
         self.checkpoint()
         start=1 if self.sheet.table else 0
@@ -1239,6 +1338,7 @@ class App(tk.Tk):
         self.table_toggle()
 
     def table_toggle(self):
+        if self.is_text(): return
         self.finish_edit()
         self.checkpoint()
         self.sheet.table=self.table_var.get()
@@ -1274,6 +1374,7 @@ class App(tk.Tk):
         self.show_context_menu(menu,e.x_root,e.y_root,e)
 
     def sort_column(self,col,descending=False,numeric=False):
+        if self.is_text(): return
         self.finish_edit()
         self.checkpoint()
         self.sheet.sort_rows(col,descending,numeric)
@@ -1282,6 +1383,7 @@ class App(tk.Tk):
         self.select(0,col)
 
     def copy(self,e=None):
+        if self.is_text(): return
         self.finish_edit()
         a,b,d,f=self.bounds()
         out=io.StringIO()
@@ -1295,6 +1397,7 @@ class App(tk.Tk):
         return 'break'
 
     def cut(self,e=None):
+        if self.is_text(): return
         self.copy()
         self.internal_clipboard=(*self.internal_clipboard[:4],True)
         self.checkpoint()
@@ -1308,6 +1411,7 @@ class App(tk.Tk):
         return 'break'
 
     def paste(self,e=None):
+        if self.is_text(): return
         self.finish_edit()
         try: text=self.clipboard_get()
         except tk.TclError: return 'break'
@@ -1343,6 +1447,7 @@ class App(tk.Tk):
         return 'break'
 
     def fill(self, right=False):
+        if self.is_text(): return
         self.finish_edit()
         a,b,d,f=self.bounds()
         if (right and b==f) or (not right and a==d): return 'break'
@@ -1359,6 +1464,7 @@ class App(tk.Tk):
         return 'break'
 
     def structure(self, axis, delete=False, after=False):
+        if self.is_text(): return
         self.finish_edit()
         a,b,d,f=self.bounds()
         index,count=(a,d-a+1) if axis==0 else (b,f-b+1)
@@ -1390,6 +1496,7 @@ class App(tk.Tk):
         self.draw()
 
     def search_dialog(self,replace=False):
+        if self.is_text(): return self.text_search_dialog(replace)
         self.finish_edit()
         if hasattr(self,'search_window') and self.search_window.winfo_exists(): self.search_window.destroy()
         win=self.search_window=self.dialogs.window('Find and Replace' if replace else 'Find')
@@ -1428,6 +1535,7 @@ class App(tk.Tk):
         entry.select_range(0,'end')
 
     def find_next(self):
+        if self.is_text(): return self.text_find_next()
         self.finish_edit()
         if not self.search_text: return False
         matches=sorted(coordinates(key) for key,value in self.sheet.cells.items() if self.search_text.casefold() in value.casefold())
@@ -1440,6 +1548,7 @@ class App(tk.Tk):
         return True
 
     def replace_matches(self,query,replacement,all_cells=False):
+        if self.is_text(): return self.text_replace(query,replacement,all_cells)
         self.finish_edit()
         if not query: return 0
         pattern=re.compile(re.escape(query),re.IGNORECASE)
@@ -1460,6 +1569,7 @@ class App(tk.Tk):
         return sheet
 
     def sheet_from_data(self, data):
+        if data.get('type')=='text': return TextSheet(data['text'])
         defaults = self.new_sheet().dump()
         defaults.update(data)
         return Sheet.from_data(defaults)
@@ -1501,6 +1611,7 @@ class App(tk.Tk):
                                               ('default_worksheets',2,1,20)]:
             value = prefs.get(key,default)
             setattr(self,key,value if type(value) is int and minimum <= value <= maximum else default)
+        self.autofit_import = prefs.get('autofit_import',True) is not False
         self.recent_limit = self.recent_file_limit(prefs)
         self._preferences_seen = prefs
 
@@ -1543,9 +1654,13 @@ class App(tk.Tk):
             ttk.Label(win,text=label).grid(row=row,column=0,padx=12,pady=10,sticky='w')
             value = variables[key] = tk.StringVar(value=str(getattr(self,key)))
             ttk.Spinbox(win,from_=low,to=high,textvariable=value,width=5).grid(row=row,column=1,sticky='w',padx=5)
+        import_options=ttk.LabelFrame(win,text='CSV/TSV Import')
+        import_options.grid(row=5,column=0,columnspan=3,sticky='ew',padx=12,pady=8)
+        autofit=tk.BooleanVar(value=self.autofit_import)
+        ttk.Checkbutton(import_options,text='Automatically fit column widths after import',variable=autofit).pack(padx=8,pady=8)
         def apply():
             try:
-                changes = {}
+                changes = {'autofit_import':autofit.get()}
                 for key,value in variables.items():
                     if key.endswith('_font'):
                         if value.get().casefold() not in canonical: raise ValueError('Select an available font family.')
@@ -1564,7 +1679,7 @@ class App(tk.Tk):
                 return
             win.destroy()
         buttons = ttk.Frame(win)
-        buttons.grid(row=5,column=0,columnspan=3,sticky='e',padx=12,pady=12)
+        buttons.grid(row=6,column=0,columnspan=3,sticky='e',padx=12,pady=12)
         ttk.Button(buttons,text='OK',command=apply).pack(side='left',padx=5)
         ttk.Button(buttons,text='Cancel',command=win.destroy).pack(side='left')
         win.protocol('WM_DELETE_WINDOW',win.destroy)
@@ -1593,6 +1708,8 @@ class App(tk.Tk):
             self.rebuild_tabs()
 
     def load(self,sheet,path):
+        for frame in self._text_frames: frame.destroy()
+        self._text_frames=[]
         self.sheet,self.path,self.dirty=sheet,path,False
         self.worksheets=[dict(name="Sheet1",sheet=sheet,view={})]
         self.sheet_index=0
@@ -1604,6 +1721,7 @@ class App(tk.Tk):
         self.apply_fonts()
         self.select(0,0)
         self.title((path or 'Untitled')+' — Quick-Sheet')
+        self.show_sheet_surface()
 
     def enable_file_drops(self):
         """Use the small native Tcl extension; no Python DnD wrapper required."""
@@ -1680,11 +1798,45 @@ class App(tk.Tk):
     def import_csv(self):
         self.import_delimited('.csv')
 
-    def import_delimited(self,ext):
-        path=self.dialogs.askopenfilename(filetypes=[(ext[1:].upper(),'*'+ext),('All files','*.*')])
-        if path: self.open_path(path)
+    def import_delimited(self,ext='.csv'):
+        paths=self.dialogs.askopenfilenames(filetypes=[
+            ('CSV and TSV','*.csv *.CSV *.tsv *.TSV'),('CSV','*.csv *.CSV'),
+            ('TSV','*.tsv *.TSV'),('All files','*.*')])
+        if not paths: return
+        self.read_preferences()
+        failures=[]
+        imported=[]
+        names={item['name'].casefold() for item in self.worksheets}
+        for path in paths:
+            try:
+                if Path(path).suffix.lower() not in ('.csv','.tsv'):
+                    raise ValueError('Select a CSV or TSV file')
+                sheet=self.sheet_from_data(read_sheet(path).dump())
+                sheet.cell_font,sheet.cell_size=self.default_cell_font,self.default_cell_size
+                sheet.default_decimal_places=self.default_decimal_places
+                if self.autofit_import: sheet.col_widths.update(self.fitted_widths(sheet))
+                base=re.sub(r'[\[\]:*?/\\]','_',Path(path).stem).strip()[:31] or 'Sheet'
+                name=base
+                number=2
+                while name.casefold() in names:
+                    suffix=f' ({number})'
+                    name=base[:31-len(suffix)]+suffix
+                    number+=1
+                names.add(name.casefold())
+                imported.append(dict(name=name,sheet=sheet,view={}))
+            except Exception as error:
+                failures.append(f'{Path(path).name}: {error}')
+        if imported:
+            self.settle_worksheet()
+            self.worksheets.extend(imported)
+            self.rebuild_tabs()
+            self.select_worksheet(len(self.worksheets)-1)
+            self.changed()
+        if failures:
+            self.dialogs.showerror('Could not import files','\n'.join(failures))
 
     def save(self,save_as=False):
+        self.sync_text()
         self.dismiss_color_palette()
         self.settle_worksheet()
         path=self.path if not save_as else None
@@ -1692,6 +1844,9 @@ class App(tk.Tk):
             path=self.dialogs.asksaveasfilename(defaultextension='.qsheet',filetypes=[('Quick-Sheet workbook','*.qsheet'),('Legacy single sheet','*.mini'),('Excel','*.xlsx'),('CSV (values only)','*.csv'),('TSV (values only)','*.tsv')])
         if not path: return False
         ext=Path(path).suffix.lower()
+        if ext!='.qsheet' and any(isinstance(item['sheet'],TextSheet) for item in self.worksheets):
+            self.dialogs.showerror('Workbook format required','Save as .qsheet to retain text sheets. Other formats cannot store this workbook.')
+            return False
         if ext!='.qsheet' and len(self.worksheets)>1:
             if not self.dialogs.askyesno('Active worksheet only', 'This format exports only the active worksheet. Use .qsheet to save the complete workbook. Continue exporting?'): return False
             try:

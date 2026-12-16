@@ -48,9 +48,9 @@ class Dialogs:
             result = action
             win.destroy()
 
-        ttk.Label(win, text=f'Save changes to {name}?', wraplength=400).pack(padx=24, pady=20)
+        ttk.Label(win, text=f'Save changes to {name}?', wraplength=400).pack(padx=24, pady=(28, 24))
         buttons = ttk.Frame(win)
-        buttons.pack(padx=24, pady=(0, 20))
+        buttons.pack(padx=24, pady=(0, 28))
         for label in ('Save', 'Discard', 'Cancel'):
             button = ttk.Button(buttons, text=label, command=lambda action=label.lower(): choose(action))
             button.pack(side='left', padx=4)
@@ -79,6 +79,10 @@ class Dialogs:
         try:
             tkapp=self.owner.tk
             width=int(tkapp.call('winfo','reqwidth',path)); height=int(tkapp.call('winfo','reqheight',path))
+            if tkapp.call('winfo','class',path)=='TkFDialog':
+                # Give file lists breathing room without changing message dialogs.
+                height=max(height+72,440,int(tkapp.call('winfo','height',path)))
+                height=min(height,max(1,self.owner.winfo_screenheight()-80))
             x=self.owner.winfo_rootx()+(self.owner.winfo_width()-width)//2
             y=self.owner.winfo_rooty()+(self.owner.winfo_height()-height)//2
             tkapp.call('wm','geometry',path,f'{width}x{height}{x:+d}{y:+d}')
