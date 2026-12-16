@@ -36,5 +36,6 @@ Nauvoo installer with the Linux packages and final checksums.
 
 Scopuli final package installation is complete: Bob ran the privileged host
 transaction, and revision 3 plus installed startup/About/tab marker checks were
-verified. Native Windows installation/startup is also complete; see the results
-document for the remaining installed visual inspection.
+verified. Native Windows installation/startup is complete. Bob also confirmed
+the installed About version, icon and blue tab marker on 2026-12-16. All final
+release checks have passed; see the results document for the evidence.

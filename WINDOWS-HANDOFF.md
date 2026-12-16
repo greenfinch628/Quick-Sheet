@@ -1,5 +1,9 @@
 # Quick-Sheet 1.6.0 — final Nauvoo build
 
+Status: complete. Native build, upgrade, startup and shell integration passed;
+Bob visually verified installed About 1.6.0, icon and blue tab marker on
+2026-12-16. The procedure below is retained for reference.
+
 Fedora and Windows feature acceptance is complete. Preserve the accepted tab
 marker and UTF-8 fixture fix from Nauvoo. The authoritative checkout is
 C:/Users/rczys/Documents/ChatGPT/Mini-Spreadsheet/Quick-Sheet; the other Quick-Sheet

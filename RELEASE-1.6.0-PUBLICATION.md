@@ -38,5 +38,6 @@ the final commit hash is included in the user-facing release report.
 Scopuli has installed `quick-sheet-1.6.0-3.fc44.noarch`; package verification and
 installed About/tab marker checks pass. Nauvoo has installed application 1.6.0
 from installer build 2, with native startup and shell registration verified.
-Only installed Windows visual About/icon/tab-marker inspection remains outside
-the automated native source tests and installation checks.
+Bob visually verified Nauvoo’s installed About version, application icon and blue
+tab marker on 2026-12-16; all passed. Release verification is complete with no
+outstanding release work.

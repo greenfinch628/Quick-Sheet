@@ -76,9 +76,9 @@ The installed executable started, remained responsive and closed normally using
 a disposable state path. Existing application state hashes remained unchanged
 through installation, and a separate state backup was retained. Start menu and
 desktop shortcuts target the installed executable; icon and workbook registry
-entries were checked. Installed visual About/icon/tab-marker inspection remains
-outstanding; source-level About and marker checks passed natively as described
-below. Do not equate those source tests with installed visual inspection.
+entries were checked. Bob visually inspected Nauvoo’s installed About version,
+application icon and blue worksheet tab insertion marker on 2026-12-16 and
+confirmed that all three passed. Native installed verification is complete.
 
 ## Validation and preservation
 
@@ -112,12 +112,11 @@ original untracked work order are retained outside Git at
 are retained at `C:/Users/rczys/quick-sheet-*160*`; the state backup is
 `C:/Users/rczys/quick-sheet-state-before-final160`.
 
-## Remaining release completion checks
+## Completion
 
-- Inspect installed Windows About, application icon and tab marker visually.
-- GitHub tag workflow and release-download verification results are recorded in
-  RELEASE-1.6.0-PUBLICATION.md with the final synchronization evidence.
+Bob confirmed the final Nauvoo visual checks on 2026-12-16. All release completion
+checks have passed. No release work remains outstanding. Successful CI and
+publication/download verification are recorded in RELEASE-1.6.0-PUBLICATION.md.
+The final documentation commit changes no source, packages, checksums or tags.
 
 The README screenshot work is intentionally deferred and is not a blocker.
-The overall release is not declared fully complete while installation checks
-remain outstanding.
