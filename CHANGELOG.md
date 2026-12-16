@@ -2,6 +2,8 @@
 
 ## 1.6.0 — 2026-12-15
 
+- Update README.md on 2026-12-16 with the supplied spreadsheet/Text-Sheet screenshot, a prominent Text-Sheet overview, and completed release information. No application or package version changes.
+
 - Import CSV and TSV files together into uniquely named tabs in the active workbook, preserving existing sheets, edits and save paths. Validate files individually and summarize failures without partial tabs; support BOM, Unicode, quoting, empty fields and multiline values.
 - AutoFit individual or consecutive columns from header boundaries or the header context menu, using displayed results and actual fonts. Group width changes into one undo action and preserve saved widths. Add a persistent import AutoFit preference, enabled by default. Non-consecutive Ctrl-click column selection remains deferred.
 - Keep plain-text Notes beside spreadsheet tabs, with literal Unicode/tabs/line breaks, wrapping, clipboard commands, scoped Find/Replace and independent undo. Support existing tab management and guarded conversion of empty tabs. Ctrl+S saves the whole workbook from either type.

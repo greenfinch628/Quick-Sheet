@@ -1,15 +1,32 @@
 # Quick-Sheet
 
-Current source release: **1.6.0**. Bob accepted the Linux functionality on Fedora.
-Windows 1.6.0 validation and installer creation are deferred to Nauvoo; see
-[WINDOWS-HANDOFF.md](WINDOWS-HANDOFF.md). Mixed text/spreadsheet workbooks require
-this version or newer; older readers reject their version 2 format.
+Current release: **1.6.0**, validated and installed on Fedora and Windows.
+Download the [release packages and Windows installer](https://github.com/greenfinch628/Quick-Sheet/releases/tag/v1.6.0).
 
-A lightweight Python/Tk spreadsheet with multiple worksheets for Windows and Fedora. The core uses the standard library; XLSX import/export uses optional openpyxl.
+Quick-Sheet is a lightweight Python/Tk application that keeps spreadsheet and
+plain-text worksheets together in one workbook on Windows and Fedora. Use
+spreadsheet tabs for calculations and **Text-Sheets** for notes, instructions,
+and other text beside your data. The core uses the standard library; XLSX
+import/export uses optional openpyxl.
+
+![Quick-Sheet showing a spreadsheet on the left and a plain-text Notes worksheet on the right](docs/images/quick-sheet-spreadsheet-and-text-sheet.png)
+
+*Spreadsheet and Text-Sheet views of a workbook containing Sheet1, Sheet2,
+Sheet3, and Notes tabs.*
+
+Right-click a tab or open **Worksheets → New Text Sheet** to add a Text-Sheet.
+Text stays literal, including Unicode, tabs, line breaks, and entries such as
+`=1+1`; it is not evaluated as a formula. Text-Sheets support word wrap,
+clipboard commands, Find/Replace, and their own undo/redo history. Press
+**Ctrl+S** from either sheet type to save the whole workbook as **.qsheet**.
+See [Text-Sheets](#text-sheets) for tab management, conversion, and format details.
+
+Mixed text/spreadsheet workbooks require Quick-Sheet 1.6.0 or newer; older
+readers reject their version 2 format rather than dropping the text.
 
 ## Install or upgrade on Windows 11
 
-Download the installer and its SHA-256 file from the matching
+Download the installer and the signed SHA-256 manifest from the matching
 [GitHub Release](https://github.com/greenfinch628/Quick-Sheet/releases). Compare the
 checksum with PowerShell's `Get-FileHash -Algorithm SHA256`, close Quick-Sheet
 normally, and run the installer. It installs for the current user without Python
@@ -37,7 +54,8 @@ py -3.13 -m venv .venv
 ```
 
 The installer and checksum are written to `windows-build/release`. The build
-uses `VERSION` for the installer filename and version metadata.
+uses `VERSION` for the application version and `-BuildRevision` (currently 2)
+for the installer filename suffix and four-part file version.
 
 From scopuli, dispatch a build for a branch with GitHub CLI, or choose
 **Windows installer → Run workflow** on GitHub. Pushing an annotated version
@@ -188,7 +206,7 @@ On Scopuli the updater reads local RPMs; elsewhere it retrieves available RPMs o
 
 Migration copies session/settings without replacing existing user data, backs up recognized obsolete launchers under `~/.local/share/quick-sheet/migration-backups/`, updates GNOME favorites, and removes only known launcher files or symlinks. Customized launchers are reported and retained. It never deletes the source repository, original session, icons, spreadsheets, or other user-created files. Backups contain the old favorite-app list and launcher if rollback is needed. Machine-specific source-host overrides belong in the local environment, not Git.
 
-Before publishing, run the tests and inspect package metadata and payloads. Retain the established tracked Fedora 44 and DEB release packages; generated Fedora 45 packages remain outside source control. Push the same release commit to GitHub and Gitea. For the staged 1.6.0 handoff, defer the annotated version tag until the Windows stage: pushing a version tag triggers the Windows installer workflow. After Windows validation, push the same annotated `vMAJOR.MINOR.PATCH` tag to both remotes. Upload Linux artifacts and SHA-256 checksums to the matching [GitHub Release](https://github.com/greenfinch628/Quick-Sheet/releases).
+Before publishing, run the tests and inspect package metadata and payloads. Retain the established tracked Fedora 44 and DEB release packages; generated Fedora 45 packages remain outside source control. Push the same release commit to GitHub and Gitea. Pushing a version tag triggers the Windows installer workflow. After native validation, push the same annotated `vMAJOR.MINOR.PATCH` tag to both remotes. The completed 1.6.0 release is recorded in [RELEASE-1.6.0-RESULTS.md](RELEASE-1.6.0-RESULTS.md). Upload Linux artifacts and SHA-256 checksums to the matching [GitHub Release](https://github.com/greenfinch628/Quick-Sheet/releases).
 
 On Scopuli, publish the explicitly verified RPM outputs with the existing `/usr/local/libexec/scopuli-rpm-publish` command. It signs packages with the configured Scopuli key, updates repository metadata atomically, and retains the two newest versions per application/architecture. It does not change client configuration. Fedora clients using `scopuli.repo` can discover the release with `dnf --repo=scopuli --refresh repoquery quick-sheet` and upgrade using `sudo dnf --repo=scopuli upgrade quick-sheet`. Preferences and workbooks are outside the package payload and are retained during upgrades.
 
@@ -255,7 +273,7 @@ Closing a changed workbook offers Save, Discard, or Cancel for that window only.
 File > Exit applies to the current window.
 
 
-### Plain-text sheets
+### Text-Sheets
 
 Right-click a worksheet tab and choose **New Text Sheet** (also in Worksheets).
 Notes use word wrap and keep literal tabs and line breaks. Edit and Search menus
@@ -271,7 +289,7 @@ is text content. Formulas, formatting, dimensions, filters, and named references
 prevent conversion when work could be lost.
 
 Save workbooks containing text tabs as **.qsheet**. Mixed workbooks use format
-version 2, which older Quick-Sheet versions reject; use this updated source to
+version 2, which older Quick-Sheet versions reject; use Quick-Sheet 1.6.0 or newer to
 open them. Spreadsheet-only saves retain version 1. Unknown worksheet types or
 versions fail to open rather than being dropped. Non-native Save/Save As is
 blocked while any text tab exists. No independent note files or rich text are
